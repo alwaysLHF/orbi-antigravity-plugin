@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <radialGradient id="shellGrad" cx="32%" cy="28%" r="78%">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="48%" stop-color="#CBD5E1"/>
+      <stop offset="88%" stop-color="#64748B"/>
+      <stop offset="100%" stop-color="#94A3B8"/>
+    </radialGradient>
+    <radialGradient id="oledGrad" cx="38%" cy="34%" r="72%">
+      <stop offset="0%" stop-color="#11192A"/>
+      <stop offset="72%" stop-color="#060910"/>
+      <stop offset="100%" stop-color="#020408"/>
+    </radialGradient>
+    <radialGradient id="eyeGlow" cx="50%" cy="50%" r="55%">
+      <stop offset="0%" stop-color="#00C8FF" stop-opacity="0.65"/>
+      <stop offset="100%" stop-color="#00C8FF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rimStroke" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#334155" stop-opacity="0.7"/>
+    </linearGradient>
+    <linearGradient id="glassSheen" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Classic circular metallic outer housing (with ~12% safe margin) -->
+  <circle cx="128" cy="128" r="96" fill="url(#shellGrad)" stroke="url(#rimStroke)" stroke-width="3"/>
+
+  <!-- Recessed pitch-black curved circular OLED screen -->
+  <circle cx="128" cy="128" r="76" fill="url(#oledGrad)" stroke="#00C8FF" stroke-opacity="0.48" stroke-width="2.5"/>
+
+  <!-- Subtle top curved crystal sheen -->
+  <ellipse cx="124" cy="86" rx="52" ry="22" fill="url(#glassSheen)"/>
+
+  <!-- Left & right self-emissive OLED pill eyes -->
+  <circle cx="100" cy="128" r="24" fill="url(#eyeGlow)"/>
+  <circle cx="156" cy="128" r="24" fill="url(#eyeGlow)"/>
+  <rect x="91" y="110" width="18" height="36" rx="9" fill="#E6FBFF"/>
+  <rect x="147" y="110" width="18" height="36" rx="9" fill="#E6FBFF"/>
+</svg>

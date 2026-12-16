@@ -1,0 +1,18 @@
+{
+  "name": "orbit-companion",
+  "displayName": "Orbi — Anti-Gravity Companion",
+  "version": "1.0.0",
+  "description": "A living anti-gravity desktop companion for Antigravity — glance at live AI progress, enjoy zero-G physics, get gentle hydration & stretch reminders, and hear thoughts on topics you love.",
+  "author": {
+    "name": "liuhongfei",
+    "url": "https://github.com/alwaysLHF"
+  },
+  "homepage": "https://github.com/alwaysLHF/orbi-antigravity-plugin",
+  "repository": "https://github.com/alwaysLHF/orbi-antigravity-plugin",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "召唤 Orbi 到桌面，打开控制中心",
+    "把 Orbi 换成傲娇毒舌性格，跟我聊一句",
+    "给 Orbi 加上「AI」和「咖啡」主题，开启 40 分钟喝水提醒"
+  ]
+}

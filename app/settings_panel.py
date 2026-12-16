@@ -1,0 +1,992 @@
+"""Tabbed frosted-glass Control Center with dynamic Topics array for Orbit Companion (PySide6)."""
+
+from __future__ import annotations
+
+import math
+from typing import TYPE_CHECKING
+
+from PySide6.QtCore import QPoint, QRect, QRectF, QSize, Qt, QTimer
+from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPainterPath, QPen
+from PySide6.QtWidgets import (
+    QAbstractSpinBox,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QLayout,
+    QLineEdit,
+    QPushButton,
+    QSizePolicy,
+    QSpinBox,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
+)
+
+from i18n import SUPPORTED_LANG_MODES, tr
+from persona import PERSONALITY_ORDER
+from themes import FINISH_ORDER
+from topics import topic_display_name
+
+if TYPE_CHECKING:
+    from pet import OrbitCompanionWindow
+
+
+PANEL_QSS = """
+QLabel#Title {
+    color: #F4F8FF;
+    font-family: "Microsoft YaHei UI";
+    font-size: 11pt;
+    font-weight: 600;
+}
+QLabel#Sub {
+    color: #8EA0BC;
+    font-family: "Microsoft YaHei UI";
+    font-size: 8.5pt;
+}
+QLabel#Section {
+    color: #CBD7EB;
+    font-family: "Microsoft YaHei UI";
+    font-size: 9pt;
+    font-weight: 600;
+}
+QPushButton#CloseBtn {
+    background: rgba(255, 255, 255, 14);
+    color: #AEBBD0;
+    border: none;
+    border-radius: 12px;
+    font-family: "Microsoft YaHei UI";
+    font-size: 9pt;
+    min-width: 24px;
+    max-width: 24px;
+    min-height: 24px;
+    max-height: 24px;
+}
+QPushButton#CloseBtn:hover {
+    background: rgba(239, 68, 68, 90);
+    color: #FFFFFF;
+}
+QPushButton#TabBtn {
+    background: rgba(255, 255, 255, 10);
+    color: #96A7C2;
+    border: 1px solid rgba(255, 255, 255, 16);
+    border-radius: 12px;
+    padding: 5px 10px;
+    font-family: "Microsoft YaHei UI";
+    font-size: 8.8pt;
+    font-weight: 500;
+}
+QPushButton#TabBtn:hover {
+    background: rgba(255, 255, 255, 22);
+    color: #E2ECFA;
+}
+QPushButton#TabBtn[active="true"] {
+    background: rgba(56, 189, 248, 56);
+    color: #F0FBFF;
+    border: 1px solid rgba(56, 189, 248, 195);
+    font-weight: 600;
+}
+QPushButton#Chip {
+    background: rgba(255, 255, 255, 14);
+    color: #B8C7DE;
+    border: 1px solid rgba(255, 255, 255, 22);
+    border-radius: 11px;
+    padding: 4px 8px;
+    font-family: "Microsoft YaHei UI";
+    font-size: 8.5pt;
+}
+QPushButton#Chip:hover {
+    background: rgba(255, 255, 255, 28);
+    color: #FFFFFF;
+}
+QPushButton#Chip[active="true"] {
+    background: rgba(6, 182, 212, 62);
+    color: #E6FBFF;
+    border: 1px solid rgba(56, 189, 248, 195);
+    font-weight: 600;
+}
+QPushButton#ChipGreen {
+    background: rgba(255, 255, 255, 14);
+    color: #B8C7DE;
+    border: 1px solid rgba(255, 255, 255, 22);
+    border-radius: 11px;
+    padding: 4px 8px;
+    font-family: "Microsoft YaHei UI";
+    font-size: 8.5pt;
+}
+QPushButton#ChipGreen:hover {
+    background: rgba(255, 255, 255, 28);
+    color: #FFFFFF;
+}
+QPushButton#ChipGreen[active="true"] {
+    background: rgba(16, 185, 129, 62);
+    color: #DCFCE7;
+    border: 1px solid rgba(52, 211, 153, 195);
+    font-weight: 600;
+}
+QPushButton#TopicTag {
+    background: rgba(56, 189, 248, 34);
+    color: #E2F4FF;
+    border: 1px solid rgba(56, 189, 248, 125);
+    border-radius: 11px;
+    padding: 3px 9px;
+    font-family: "Microsoft YaHei UI";
+    font-size: 8.3pt;
+}
+QPushButton#TopicTag:hover {
+    background: rgba(239, 68, 68, 72);
+    color: #FFF1F2;
+    border: 1px solid rgba(248, 113, 113, 175);
+}
+QPushButton#TogglePill {
+    background: rgba(255, 255, 255, 16);
+    color: #96A7C2;
+    border: 1px solid rgba(255, 255, 255, 26);
+    border-radius: 11px;
+    padding: 3px 10px;
+    font-family: "Microsoft YaHei UI";
+    font-size: 8.5pt;
+}
+QPushButton#TogglePill:hover {
+    background: rgba(255, 255, 255, 28);
+    color: #FFFFFF;
+}
+QPushButton#TogglePill[active="true"] {
+    background: rgba(56, 189, 248, 65);
+    color: #E6FBFF;
+    border: 1px solid rgba(56, 189, 248, 200);
+    font-weight: 600;
+}
+QPushButton#ActionBtn {
+    background: rgba(255, 255, 255, 18);
+    color: #D9E6FA;
+    border: 1px solid rgba(255, 255, 255, 32);
+    border-radius: 11px;
+    padding: 3px 10px;
+    font-family: "Microsoft YaHei UI";
+    font-size: 8.5pt;
+}
+QPushButton#ActionBtn:hover {
+    background: rgba(56, 189, 248, 70);
+    color: #FFFFFF;
+    border: 1px solid rgba(56, 189, 248, 180);
+}
+QFrame#Divider {
+    background: rgba(255, 255, 255, 22);
+    max-height: 1px;
+    min-height: 1px;
+}
+QLineEdit#TopicInput {
+    background: rgba(255, 255, 255, 14);
+    color: #F0F6FF;
+    border: 1px solid rgba(255, 255, 255, 28);
+    border-radius: 11px;
+    padding: 4px 10px;
+    font-family: "Microsoft YaHei UI";
+    font-size: 8.5pt;
+}
+QLineEdit#TopicInput:focus {
+    background: rgba(255, 255, 255, 22);
+    border: 1px solid rgba(56, 189, 248, 200);
+}
+QSpinBox#CustomSpin {
+    background: rgba(255, 255, 255, 14);
+    color: #D7E3F5;
+    border: 1px solid rgba(255, 255, 255, 26);
+    border-radius: 11px;
+    padding: 3px 6px;
+    font-family: "Microsoft YaHei UI";
+    font-size: 8.5pt;
+}
+QSpinBox#CustomSpin:focus {
+    background: rgba(255, 255, 255, 24);
+    border: 1px solid rgba(56, 189, 248, 210);
+    color: #FFFFFF;
+}
+QSpinBox#CustomSpin[active="true"] {
+    background: rgba(6, 182, 212, 58);
+    color: #E6FBFF;
+    border: 1px solid rgba(56, 189, 248, 195);
+    font-weight: 600;
+}
+QSpinBox#CustomSpinGreen {
+    background: rgba(255, 255, 255, 14);
+    color: #D7E3F5;
+    border: 1px solid rgba(255, 255, 255, 26);
+    border-radius: 11px;
+    padding: 3px 6px;
+    font-family: "Microsoft YaHei UI";
+    font-size: 8.5pt;
+}
+QSpinBox#CustomSpinGreen:focus {
+    background: rgba(255, 255, 255, 24);
+    border: 1px solid rgba(52, 211, 153, 210);
+    color: #FFFFFF;
+}
+QSpinBox#CustomSpinGreen[active="true"] {
+    background: rgba(16, 185, 129, 58);
+    color: #DCFCE7;
+    border: 1px solid rgba(52, 211, 153, 195);
+    font-weight: 600;
+}
+QPushButton#StepBtn {
+    background: rgba(255, 255, 255, 14);
+    color: #B8C7DE;
+    border: 1px solid rgba(255, 255, 255, 22);
+    border-radius: 11px;
+    font-family: "Microsoft YaHei UI";
+    font-size: 9pt;
+    min-width: 24px;
+    max-width: 24px;
+    min-height: 24px;
+    max-height: 24px;
+}
+QPushButton#StepBtn:hover {
+    background: rgba(255, 255, 255, 30);
+    color: #FFFFFF;
+}
+"""
+
+
+class FlowLayout(QLayout):
+    """Compact wrapping flow layout for dynamic topic tag pills."""
+
+    def __init__(self, parent: QWidget | None = None, h_spacing: int = 6, v_spacing: int = 6) -> None:
+        super().__init__(parent)
+        self._items = []
+        self._h_space = h_spacing
+        self._v_space = v_spacing
+        self.setContentsMargins(0, 0, 0, 0)
+
+    def addItem(self, item) -> None:  # noqa: N802
+        self._items.append(item)
+
+    def count(self) -> int:
+        return len(self._items)
+
+    def itemAt(self, index: int):  # noqa: N802
+        if 0 <= index < len(self._items):
+            return self._items[index]
+        return None
+
+    def takeAt(self, index: int):  # noqa: N802
+        if 0 <= index < len(self._items):
+            return self._items.pop(index)
+        return None
+
+    def expandingDirections(self) -> Qt.Orientation:  # noqa: N802
+        return Qt.Orientation(0)
+
+    def hasHeightForWidth(self) -> bool:  # noqa: N802
+        return True
+
+    def heightForWidth(self, width: int) -> int:  # noqa: N802
+        return self._do_layout(QRect(0, 0, width, 0), test_only=True)
+
+    def setGeometry(self, rect: QRect) -> None:  # noqa: N802
+        super().setGeometry(rect)
+        self._do_layout(rect, test_only=False)
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        return self.minimumSize()
+
+    def minimumSize(self) -> QSize:  # noqa: N802
+        size = QSize()
+        for item in self._items:
+            size = size.expandedTo(item.minimumSize())
+        return size
+
+    def _do_layout(self, rect: QRect, test_only: bool) -> int:
+        x = rect.x()
+        y = rect.y()
+        line_h = 0
+        for item in self._items:
+            sz = item.sizeHint()
+            next_x = x + sz.width() + self._h_space
+            if next_x - self._h_space > rect.right() and line_h > 0:
+                x = rect.x()
+                y += line_h + self._v_space
+                next_x = x + sz.width() + self._h_space
+                line_h = 0
+            if not test_only:
+                item.setGeometry(QRect(QPoint(x, y), sz))
+            x = next_x
+            line_h = max(line_h, sz.height())
+        return y + line_h - rect.y()
+
+
+class OrbitSettingsPanel(QWidget):
+    """Frameless 2-tab frosted-glass Control Center positioned beside Orbit Companion."""
+
+    def __init__(self, host: OrbitCompanionWindow) -> None:
+        super().__init__(None)
+        self.host = host
+        self._drag_pos: QPoint | None = None
+        self._active_tab: int = 0
+
+        self.setWindowFlags(
+            Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.Tool
+            | Qt.WindowType.WindowStaysOnTopHint
+        )
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setWindowTitle("Orbit 控制中心")
+        self.setFixedWidth(354)
+        self.setStyleSheet(PANEL_QSS)
+
+        self._water_chips: dict[int, QPushButton] = {}
+        self._stand_chips: dict[int, QPushButton] = {}
+        self._chatter_chips: dict[int, QPushButton] = {}
+        self._finish_chips: dict[str, QPushButton] = {}
+        self._personality_chips: dict[str, QPushButton] = {}
+        self._scale_chips: dict[float, QPushButton] = {}
+        self._lang_chips: dict[str, QPushButton] = {}
+        self._rendered_topics_sig: tuple[str, tuple[str, ...]] | None = None
+
+        self._build_ui()
+
+        self._countdown_timer = QTimer(self)
+        self._countdown_timer.setInterval(1000)
+        self._countdown_timer.timeout.connect(self._refresh_countdown)
+
+    def _build_ui(self) -> None:
+        root = QVBoxLayout(self)
+        root.setContentsMargins(18, 16, 18, 16)
+        root.setSpacing(10)
+
+        # Header
+        hdr = QHBoxLayout()
+        hdr.setSpacing(8)
+        title_box = QVBoxLayout()
+        title_box.setSpacing(2)
+        self.title_label = QLabel("")
+        self.title_label.setObjectName("Title")
+        self.vital_label = QLabel("")
+        self.vital_label.setObjectName("Sub")
+        self.countdown_label = QLabel("")
+        self.countdown_label.setObjectName("Sub")
+        title_box.addWidget(self.title_label)
+        title_box.addWidget(self.vital_label)
+        title_box.addWidget(self.countdown_label)
+        hdr.addLayout(title_box, 1)
+
+        close_btn = QPushButton("✕")
+        close_btn.setObjectName("CloseBtn")
+        close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        close_btn.clicked.connect(self.hide)
+        hdr.addWidget(close_btn, 0, Qt.AlignmentFlag.AlignTop)
+        root.addLayout(hdr)
+
+        # Segmented 2-tab bar
+        tab_row = QHBoxLayout()
+        tab_row.setSpacing(6)
+        self.tab_life_btn = QPushButton("")
+        self.tab_life_btn.setObjectName("TabBtn")
+        self.tab_life_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.tab_life_btn.clicked.connect(lambda: self.switch_tab(0))
+
+        self.tab_topics_btn = QPushButton("")
+        self.tab_topics_btn.setObjectName("TabBtn")
+        self.tab_topics_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.tab_topics_btn.clicked.connect(lambda: self.switch_tab(1))
+        tab_row.addWidget(self.tab_life_btn, 1)
+        tab_row.addWidget(self.tab_topics_btn, 1)
+        root.addLayout(tab_row)
+
+        root.addWidget(self._divider())
+
+        # Stacked pages
+        self.stack = QStackedWidget()
+        self.stack.addWidget(self._build_life_page())
+        self.stack.addWidget(self._build_topics_look_page())
+        root.addWidget(self.stack)
+
+        self.switch_tab(0)
+
+    def _build_life_page(self) -> QWidget:
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(0, 2, 0, 0)
+        lay.setSpacing(10)
+
+        # Hydration reminder
+        w_hdr = QHBoxLayout()
+        self.water_sec_label = QLabel("")
+        self.water_sec_label.setObjectName("Section")
+        w_hdr.addWidget(self.water_sec_label)
+        w_hdr.addStretch(1)
+        self.water_toggle_btn = self._make_toggle("", self._on_toggle_water)
+        w_hdr.addWidget(self.water_toggle_btn)
+        self.water_test_btn = QPushButton("")
+        self.water_test_btn.setObjectName("ActionBtn")
+        self.water_test_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.water_test_btn.clicked.connect(self._on_test_water)
+        w_hdr.addWidget(self.water_test_btn)
+        lay.addLayout(w_hdr)
+
+        w_row = QHBoxLayout()
+        w_row.setSpacing(5)
+        for mins in (20, 30, 45):
+            btn = QPushButton(f"{mins}m")
+            btn.setObjectName("Chip")
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.clicked.connect(lambda checked=False, m=mins: self._on_set_water(m))
+            self._water_chips[mins] = btn
+            w_row.addWidget(btn)
+        w_row.addWidget(self._make_step_btn("−", lambda: self._step_water(-5)))
+        self.water_spin = self._make_custom_spin("CustomSpin", self._on_custom_water)
+        w_row.addWidget(self.water_spin, 1)
+        w_row.addWidget(self._make_step_btn("+", lambda: self._step_water(5)))
+        lay.addLayout(w_row)
+
+        # Stand-up reminder
+        s_hdr = QHBoxLayout()
+        self.stand_sec_label = QLabel("")
+        self.stand_sec_label.setObjectName("Section")
+        s_hdr.addWidget(self.stand_sec_label)
+        s_hdr.addStretch(1)
+        self.stand_toggle_btn = self._make_toggle("", self._on_toggle_stand)
+        s_hdr.addWidget(self.stand_toggle_btn)
+        self.stand_test_btn = QPushButton("")
+        self.stand_test_btn.setObjectName("ActionBtn")
+        self.stand_test_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.stand_test_btn.clicked.connect(self._on_test_stand)
+        s_hdr.addWidget(self.stand_test_btn)
+        lay.addLayout(s_hdr)
+
+        s_row = QHBoxLayout()
+        s_row.setSpacing(5)
+        for mins in (30, 45, 60):
+            btn = QPushButton(f"{mins}m")
+            btn.setObjectName("ChipGreen")
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.clicked.connect(lambda checked=False, m=mins: self._on_set_stand(m))
+            self._stand_chips[mins] = btn
+            s_row.addWidget(btn)
+        s_row.addWidget(self._make_step_btn("−", lambda: self._step_stand(-5)))
+        self.stand_spin = self._make_custom_spin("CustomSpinGreen", self._on_custom_stand)
+        s_row.addWidget(self.stand_spin, 1)
+        s_row.addWidget(self._make_step_btn("+", lambda: self._step_stand(5)))
+        lay.addLayout(s_row)
+
+        lay.addWidget(self._divider())
+
+        # Personality & spontaneous speech interval
+        p_hdr = QHBoxLayout()
+        self.pers_sec_label = QLabel("")
+        self.pers_sec_label.setObjectName("Section")
+        p_hdr.addWidget(self.pers_sec_label)
+        p_hdr.addStretch(1)
+        self.chatter_toggle_btn = self._make_toggle("", self._on_toggle_chatter)
+        p_hdr.addWidget(self.chatter_toggle_btn)
+        self.talk_btn = QPushButton("")
+        self.talk_btn.setObjectName("ActionBtn")
+        self.talk_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.talk_btn.clicked.connect(self._on_talk_now)
+        p_hdr.addWidget(self.talk_btn)
+        lay.addLayout(p_hdr)
+
+        p_row = QHBoxLayout()
+        p_row.setSpacing(6)
+        for pkey in PERSONALITY_ORDER:
+            btn = QPushButton("")
+            btn.setObjectName("Chip")
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.clicked.connect(lambda checked=False, k=pkey: self._on_set_personality(k))
+            self._personality_chips[pkey] = btn
+            p_row.addWidget(btn)
+        lay.addLayout(p_row)
+
+        c_row = QHBoxLayout()
+        c_row.setSpacing(5)
+        for mins in (1, 5, 15):
+            btn = QPushButton(f"{mins}m")
+            btn.setObjectName("Chip")
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.clicked.connect(lambda checked=False, m=mins: self._on_set_chatter_interval(m))
+            self._chatter_chips[mins] = btn
+            c_row.addWidget(btn)
+        c_row.addWidget(self._make_step_btn("−", lambda: self._step_chatter(-1)))
+        self.chatter_spin = self._make_custom_spin("CustomSpin", self._on_custom_chatter)
+        self.chatter_spin.setRange(1, 180)
+        c_row.addWidget(self.chatter_spin, 1)
+        c_row.addWidget(self._make_step_btn("+", lambda: self._step_chatter(1)))
+        lay.addLayout(c_row)
+
+        lay.addStretch(1)
+        return page
+
+    def _build_topics_look_page(self) -> QWidget:
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(0, 2, 0, 0)
+        lay.setSpacing(10)
+
+        # Topics header + Live News toggle
+        t_hdr = QHBoxLayout()
+        self.topics_sec_label = QLabel("")
+        self.topics_sec_label.setObjectName("Section")
+        t_hdr.addWidget(self.topics_sec_label)
+        t_hdr.addStretch(1)
+        self.online_news_btn = self._make_toggle("", self._on_toggle_online_news)
+        t_hdr.addWidget(self.online_news_btn)
+        lay.addLayout(t_hdr)
+
+        # Dynamic topic tags flow container
+        self.topics_container = QWidget()
+        self.topics_container.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
+        self.topics_flow = FlowLayout(self.topics_container, h_spacing=6, v_spacing=6)
+        lay.addWidget(self.topics_container)
+
+        # Add custom topic input row
+        add_row = QHBoxLayout()
+        add_row.setSpacing(6)
+        self.topic_input = QLineEdit()
+        self.topic_input.setObjectName("TopicInput")
+        self.topic_input.returnPressed.connect(self._on_add_topic)
+        add_row.addWidget(self.topic_input, 1)
+        self.add_topic_btn = QPushButton("")
+        self.add_topic_btn.setObjectName("ActionBtn")
+        self.add_topic_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.add_topic_btn.clicked.connect(self._on_add_topic)
+        add_row.addWidget(self.add_topic_btn)
+        lay.addLayout(add_row)
+
+        lay.addWidget(self._divider())
+
+        # Shell finish
+        self.finish_sec_label = QLabel("")
+        self.finish_sec_label.setObjectName("Section")
+        lay.addWidget(self.finish_sec_label)
+
+        f_row = QHBoxLayout()
+        f_row.setSpacing(6)
+        for key in FINISH_ORDER:
+            btn = QPushButton("")
+            btn.setObjectName("Chip")
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.clicked.connect(lambda checked=False, k=key: self._on_set_finish(k))
+            self._finish_chips[key] = btn
+            f_row.addWidget(btn)
+        lay.addLayout(f_row)
+
+        # Size
+        sz_row = QHBoxLayout()
+        sz_row.setSpacing(6)
+        self.size_sec_label = QLabel("")
+        self.size_sec_label.setObjectName("Section")
+        sz_row.addWidget(self.size_sec_label)
+        sz_row.addSpacing(4)
+        for scl in (0.8, 1.0, 1.25):
+            btn = QPushButton("")
+            btn.setObjectName("Chip")
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.clicked.connect(lambda checked=False, s=scl: self._on_set_scale(s))
+            self._scale_chips[scl] = btn
+            sz_row.addWidget(btn)
+        sz_row.addStretch(1)
+        lay.addLayout(sz_row)
+
+        # Language
+        lang_row = QHBoxLayout()
+        lang_row.setSpacing(6)
+        self.lang_sec_label = QLabel("")
+        self.lang_sec_label.setObjectName("Section")
+        lang_row.addWidget(self.lang_sec_label)
+        lang_row.addSpacing(4)
+        for mode in SUPPORTED_LANG_MODES:
+            btn = QPushButton("")
+            btn.setObjectName("Chip")
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.clicked.connect(lambda checked=False, m=mode: self._on_set_language(m))
+            self._lang_chips[mode] = btn
+            lang_row.addWidget(btn)
+        lang_row.addStretch(1)
+        lay.addLayout(lang_row)
+
+        # 2x2 system toggles
+        sw_row1 = QHBoxLayout()
+        sw_row1.setSpacing(6)
+        self.sync_btn = self._make_toggle("", self._on_toggle_sync)
+        self.autostart_btn = self._make_toggle("", self._on_toggle_autostart)
+        sw_row1.addWidget(self.sync_btn)
+        sw_row1.addWidget(self.autostart_btn)
+        lay.addLayout(sw_row1)
+
+        sw_row2 = QHBoxLayout()
+        sw_row2.setSpacing(6)
+        self.cling_btn = self._make_toggle("", self._on_toggle_cling)
+        self.top_btn = self._make_toggle("", self._on_toggle_top)
+        sw_row2.addWidget(self.cling_btn)
+        sw_row2.addWidget(self.top_btn)
+        lay.addLayout(sw_row2)
+
+        lay.addStretch(1)
+        return page
+
+    def switch_tab(self, idx: int) -> None:
+        self._active_tab = 1 if idx == 1 else 0
+        self.stack.setCurrentIndex(self._active_tab)
+        self._set_active(self.tab_life_btn, self._active_tab == 0)
+        self._set_active(self.tab_topics_btn, self._active_tab == 1)
+        self.adjustSize()
+
+    def _divider(self) -> QFrame:
+        line = QFrame()
+        line.setObjectName("Divider")
+        return line
+
+    def _make_toggle(self, text: str, slot) -> QPushButton:
+        btn = QPushButton(text)
+        btn.setObjectName("TogglePill")
+        btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn.clicked.connect(slot)
+        return btn
+
+    def _make_step_btn(self, text: str, slot) -> QPushButton:
+        btn = QPushButton(text)
+        btn.setObjectName("StepBtn")
+        btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn.clicked.connect(slot)
+        return btn
+
+    def _make_custom_spin(self, obj_name: str, slot) -> QSpinBox:
+        spin = QSpinBox()
+        spin.setObjectName(obj_name)
+        spin.setRange(1, 360)
+        spin.setSuffix(" 分钟")
+        spin.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        spin.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
+        spin.editingFinished.connect(slot)
+        return spin
+
+    def _set_active(self, widget: QWidget, active: bool) -> None:
+        widget.setProperty("active", "true" if active else "false")
+        widget.style().unpolish(widget)
+        widget.style().polish(widget)
+
+    def _rebuild_topic_tags(self, lang: str) -> None:
+        topics = tuple(self.host.pet.topics.topics)
+        sig = (lang, topics)
+        if sig == self._rendered_topics_sig:
+            return
+        self._rendered_topics_sig = sig
+
+        while self.topics_flow.count():
+            item = self.topics_flow.takeAt(0)
+            if item and item.widget():
+                item.widget().deleteLater()
+
+        for topic in topics:
+            disp = topic_display_name(topic, lang)
+            btn = QPushButton(f"{disp}  ×")
+            btn.setObjectName("TopicTag")
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.setToolTip(tr(lang, "topic_removed", name=disp))
+            btn.clicked.connect(lambda checked=False, t=topic: self._on_remove_topic(t))
+            self.topics_flow.addWidget(btn)
+
+        self.topics_container.updateGeometry()
+        self.adjustSize()
+
+    def sync_from_host(self) -> None:
+        pet = self.host.pet
+        lang = pet.lang
+
+        self.setWindowTitle(tr(lang, "panel_title"))
+        self.title_label.setText(tr(lang, "panel_title"))
+        self.tab_life_btn.setText(tr(lang, "tab_life"))
+        self.tab_topics_btn.setText(tr(lang, "tab_topics"))
+
+        self.water_sec_label.setText(tr(lang, "sec_water"))
+        self.stand_sec_label.setText(tr(lang, "sec_stand"))
+        self.pers_sec_label.setText(tr(lang, "sec_personality"))
+        self.topics_sec_label.setText(tr(lang, "sec_topics"))
+        self.finish_sec_label.setText(tr(lang, "sec_finish"))
+        self.size_sec_label.setText(tr(lang, "sec_size"))
+        self.lang_sec_label.setText(tr(lang, "sec_lang"))
+
+        self.water_test_btn.setText(tr(lang, "btn_preview"))
+        self.stand_test_btn.setText(tr(lang, "btn_preview"))
+        self.talk_btn.setText(tr(lang, "btn_talk"))
+        self.add_topic_btn.setText(tr(lang, "btn_add"))
+        self.topic_input.setPlaceholderText(tr(lang, "topic_placeholder"))
+
+        self.online_news_btn.setText(tr(lang, "sw_online_news"))
+        self._set_active(self.online_news_btn, pet.topics.online_news_enabled)
+
+        self.chatter_toggle_btn.setText(tr(lang, "state_on") if pet.life.chatter_enabled else tr(lang, "state_off"))
+        self._set_active(self.chatter_toggle_btn, pet.life.chatter_enabled)
+        for pkey, btn in self._personality_chips.items():
+            btn.setText(tr(lang, f"pers_{pkey}"))
+            self._set_active(btn, pet.life.personality == pkey)
+
+        self.sync_btn.setText(tr(lang, "sw_sync"))
+        self.autostart_btn.setText(tr(lang, "sw_autostart"))
+        self.cling_btn.setText(tr(lang, "sw_cling"))
+        self.top_btn.setText(tr(lang, "sw_top"))
+
+        suffix = tr(lang, "spin_suffix")
+        tip = tr(lang, "spin_tooltip")
+        for spin in (self.water_spin, self.stand_spin, self.chatter_spin):
+            spin.setSuffix(suffix)
+            spin.setToolTip(tip)
+
+        c_on = pet.life.chatter_enabled
+        for mins, btn in self._chatter_chips.items():
+            self._set_active(btn, c_on and pet.life.chatter_interval_min == mins)
+        self.chatter_spin.blockSignals(True)
+        self.chatter_spin.setValue(pet.life.chatter_interval_min)
+        self.chatter_spin.blockSignals(False)
+        self._set_active(self.chatter_spin, c_on and pet.life.chatter_interval_min not in self._chatter_chips)
+
+        w_on = pet.health_enabled and pet.water_enabled
+        s_on = pet.health_enabled and pet.stand_enabled
+        self.water_toggle_btn.setText(tr(lang, "state_on") if w_on else tr(lang, "state_off"))
+        self._set_active(self.water_toggle_btn, w_on)
+        self.stand_toggle_btn.setText(tr(lang, "state_on") if s_on else tr(lang, "state_off"))
+        self._set_active(self.stand_toggle_btn, s_on)
+
+        for mins, btn in self._water_chips.items():
+            self._set_active(btn, w_on and pet.water_interval_min == mins)
+        self.water_spin.blockSignals(True)
+        self.water_spin.setValue(pet.water_interval_min)
+        self.water_spin.blockSignals(False)
+        self._set_active(self.water_spin, w_on and pet.water_interval_min not in self._water_chips)
+
+        for mins, btn in self._stand_chips.items():
+            self._set_active(btn, s_on and pet.stand_interval_min == mins)
+        self.stand_spin.blockSignals(True)
+        self.stand_spin.setValue(pet.stand_interval_min)
+        self.stand_spin.blockSignals(False)
+        self._set_active(self.stand_spin, s_on and pet.stand_interval_min not in self._stand_chips)
+
+        for key, btn in self._finish_chips.items():
+            btn.setText(tr(lang, f"finish_{key}"))
+            self._set_active(btn, self.host.finish_key == key)
+
+        size_keys = {0.8: "size_s", 1.0: "size_m", 1.25: "size_l"}
+        for scl, btn in self._scale_chips.items():
+            btn.setText(tr(lang, size_keys[scl]))
+            self._set_active(btn, abs(pet.scale - scl) < 0.05)
+
+        for mode, btn in self._lang_chips.items():
+            btn.setText(tr(lang, f"lang_{mode}"))
+            self._set_active(btn, self.host.lang_mode == mode)
+
+        self._set_active(self.sync_btn, pet.agy_sync_enabled)
+        self._set_active(self.autostart_btn, self.host.auto_launch)
+        self._set_active(self.cling_btn, pet.edge_cling)
+        self._set_active(self.top_btn, self.host.always_on_top)
+
+        self._rebuild_topic_tags(lang)
+        self._refresh_countdown()
+
+    def _refresh_countdown(self) -> None:
+        pet = self.host.pet
+        lang = pet.lang
+        emo = pet.life.current_emotion_label(pet.mood, pet.is_agy_busy, lang)
+        self.vital_label.setText(
+            tr(
+                lang,
+                "vital_fmt",
+                emotion=emo,
+                mood=int(round(pet.life.happiness)),
+                energy=int(round(pet.life.energy)),
+            )
+        )
+        parts: list[str] = []
+        if pet.health_enabled and pet.water_enabled:
+            rem_w = max(1, int(math.ceil((pet.water_interval_min * 60.0 - pet.water_elapsed) / 60.0)))
+            parts.append(tr(lang, "countdown_water", m=rem_w))
+        if pet.health_enabled and pet.stand_enabled:
+            rem_s = max(1, int(math.ceil((pet.stand_interval_min * 60.0 - pet.stand_elapsed) / 60.0)))
+            parts.append(tr(lang, "countdown_stand", m=rem_s))
+        self.countdown_label.setText(" · ".join(parts) if parts else tr(lang, "countdown_off"))
+
+    def open_beside_pet(self, tab: int | None = None) -> None:
+        if tab is not None:
+            self.switch_tab(tab)
+        self.sync_from_host()
+        self.adjustSize()
+
+        pet = self.host.pet
+        pt = QPoint(int(pet.x), int(pet.y))
+        screen = QGuiApplication.screenAt(pt) or QGuiApplication.primaryScreen()
+        geo = screen.availableGeometry()
+
+        pw = self.width()
+        ph = self.height()
+
+        x = int(pet.x + pet.radius + 22)
+        if x + pw > geo.right() - 12:
+            x = int(pet.x - pet.radius - 22 - pw)
+        x = max(geo.left() + 12, min(geo.right() - pw - 12, x))
+
+        y = int(pet.y - ph * 0.5)
+        y = max(geo.top() + 12, min(geo.bottom() - ph - 12, y))
+
+        self.move(x, y)
+        self.show()
+        self.raise_()
+        self.activateWindow()
+        self._countdown_timer.start()
+
+    def hideEvent(self, event) -> None:  # noqa: N802
+        self._countdown_timer.stop()
+        super().hideEvent(event)
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        rect = QRectF(1.0, 1.0, self.width() - 2.0, self.height() - 2.0)
+
+        path = QPainterPath()
+        path.addRoundedRect(rect, 18.0, 18.0)
+
+        painter.setBrush(QColor(13, 17, 26, 240))
+        painter.setPen(QPen(QColor(255, 255, 255, 42), 1.1))
+        painter.drawPath(path)
+        painter.end()
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._drag_pos = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
+            event.accept()
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+        if self._drag_pos is not None and event.buttons() & Qt.MouseButton.LeftButton:
+            self.move(event.globalPosition().toPoint() - self._drag_pos)
+            event.accept()
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802
+        self._drag_pos = None
+        super().mouseReleaseEvent(event)
+
+    # --- Handlers ---
+    def _on_toggle_water(self) -> None:
+        pet = self.host.pet
+        target = not (pet.health_enabled and pet.water_enabled)
+        if target:
+            pet.health_enabled = True
+        self.host._toggle_water(target)
+        self.sync_from_host()
+
+    def _on_toggle_stand(self) -> None:
+        pet = self.host.pet
+        target = not (pet.health_enabled and pet.stand_enabled)
+        if target:
+            pet.health_enabled = True
+        self.host._toggle_stand(target)
+        self.sync_from_host()
+
+    def _on_set_water(self, mins: int) -> None:
+        self.host._set_water_interval(mins)
+        self.sync_from_host()
+
+    def _on_custom_water(self) -> None:
+        val = self.water_spin.value()
+        if val != self.host.pet.water_interval_min or not self.host.pet.water_enabled:
+            self.host._set_water_interval(val)
+            self.sync_from_host()
+
+    def _step_water(self, delta: int) -> None:
+        nxt = max(1, min(360, self.host.pet.water_interval_min + delta))
+        self.host._set_water_interval(nxt)
+        self.sync_from_host()
+
+    def _on_set_stand(self, mins: int) -> None:
+        self.host._set_stand_interval(mins)
+        self.sync_from_host()
+
+    def _on_custom_stand(self) -> None:
+        val = self.stand_spin.value()
+        if val != self.host.pet.stand_interval_min or not self.host.pet.stand_enabled:
+            self.host._set_stand_interval(val)
+            self.sync_from_host()
+
+    def _step_stand(self, delta: int) -> None:
+        nxt = max(1, min(360, self.host.pet.stand_interval_min + delta))
+        self.host._set_stand_interval(nxt)
+        self.sync_from_host()
+
+    def _on_test_water(self) -> None:
+        self.host.dock_open = False
+        self.host.pet.trigger_reminder("water")
+        self.sync_from_host()
+
+    def _on_test_stand(self) -> None:
+        self.host.dock_open = False
+        self.host.pet.trigger_reminder("stand")
+        self.sync_from_host()
+
+    def _on_set_personality(self, key: str) -> None:
+        self.host._select_personality(key)
+        self.sync_from_host()
+
+    def _on_toggle_chatter(self) -> None:
+        self.host._toggle_chatter(not self.host.pet.life.chatter_enabled)
+        self.sync_from_host()
+
+    def _on_set_chatter_interval(self, mins: int) -> None:
+        self.host._set_chatter_interval(mins)
+        self.sync_from_host()
+
+    def _on_custom_chatter(self) -> None:
+        val = self.chatter_spin.value()
+        if val != self.host.pet.life.chatter_interval_min or not self.host.pet.life.chatter_enabled:
+            self.host._set_chatter_interval(val)
+            self.sync_from_host()
+
+    def _step_chatter(self, delta: int) -> None:
+        nxt = max(1, min(180, self.host.pet.life.chatter_interval_min + delta))
+        self.host._set_chatter_interval(nxt)
+        self.sync_from_host()
+
+    def _on_talk_now(self) -> None:
+        self.host.dock_open = False
+        self.host.pet.speak_spontaneous()
+        self.sync_from_host()
+
+    def _on_add_topic(self) -> None:
+        raw = self.topic_input.text().strip()
+        if not raw:
+            return
+        if self.host._add_topic(raw):
+            self.topic_input.clear()
+            self.sync_from_host()
+
+    def _on_remove_topic(self, topic: str) -> None:
+        self.host._remove_topic(topic)
+        self.sync_from_host()
+
+    def _on_toggle_online_news(self) -> None:
+        self.host._toggle_online_news(not self.host.pet.topics.online_news_enabled)
+        self.sync_from_host()
+
+    def _on_set_finish(self, key: str) -> None:
+        self.host._select_finish(key)
+        self.sync_from_host()
+
+    def _on_set_scale(self, scl: float) -> None:
+        self.host._select_scale(scl)
+        self.sync_from_host()
+
+    def _on_set_language(self, mode: str) -> None:
+        self.host._select_language(mode)
+        self.sync_from_host()
+
+    def _on_toggle_sync(self) -> None:
+        self.host._toggle_agy_sync(not self.host.pet.agy_sync_enabled)
+        self.sync_from_host()
+
+    def _on_toggle_autostart(self) -> None:
+        self.host._toggle_autostart(not self.host.auto_launch)
+        self.sync_from_host()
+
+    def _on_toggle_cling(self) -> None:
+        self.host._toggle_cling(not self.host.pet.edge_cling)
+        self.sync_from_host()
+
+    def _on_toggle_top(self) -> None:
+        self.host._toggle_always_on_top(not self.host.always_on_top)
+        self.sync_from_host()
