@@ -1,3 +1,3 @@
 @echo off
 cd /d "%~dp0"
-start "" ".venv\Scripts\pythonw.exe" "pet.py"
+wscript.exe //B "start_pet.vbs"

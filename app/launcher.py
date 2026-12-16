@@ -71,12 +71,18 @@ def main() -> int:
     silent = "--silent" in args
     if silent:
         args.remove("--silent")
+    foreground = "--foreground" in args
+    if foreground:
+        args.remove("--foreground")
 
-    py_run = _venv_python(gui=silent)
+    is_preview = any(a.startswith("--preview") for a in args)
+    use_hidden = (silent or (sys.platform == "win32" and not foreground and not is_preview))
+
+    py_run = _venv_python(gui=use_hidden)
     if not py_run.exists():
         py_run = _venv_python(gui=False)
 
-    if silent:
+    if use_hidden:
         kwargs: dict = {
             "cwd": str(APP_DIR),
             "stdin": subprocess.DEVNULL,
@@ -85,7 +91,11 @@ def main() -> int:
             "close_fds": True,
         }
         if sys.platform == "win32":
-            kwargs["creationflags"] = 0x00000008 | 0x00000200 | 0x08000000
+            si = subprocess.STARTUPINFO()
+            si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+            si.wShowWindow = 0  # SW_HIDE
+            kwargs["startupinfo"] = si
+            kwargs["creationflags"] = 0x08000000 | 0x00000200  # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
         else:
             kwargs["start_new_session"] = True
         subprocess.Popen([str(py_run), str(PET_SCRIPT), *args], **kwargs)

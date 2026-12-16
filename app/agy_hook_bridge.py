@@ -169,7 +169,13 @@ def _maybe_auto_launch(event: str, payload: dict) -> None:
             "close_fds": True,
         }
         if sys.platform == "win32":
-            kwargs["creationflags"] = 0x00000008 | 0x00000200 | 0x08000000
+            # Never combine DETACHED_PROCESS with CREATE_NO_WINDOW (Microsoft docs: mutually exclusive).
+            # CREATE_NO_WINDOW + SW_HIDE guarantees zero terminal popup even when uv's venv trampoline spawns python.exe.
+            si = subprocess.STARTUPINFO()
+            si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+            si.wShowWindow = 0  # SW_HIDE
+            kwargs["startupinfo"] = si
+            kwargs["creationflags"] = 0x08000000 | 0x00000200  # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
         else:
             kwargs["start_new_session"] = True
         subprocess.Popen([str(runner), str(pet_script)], **kwargs)
