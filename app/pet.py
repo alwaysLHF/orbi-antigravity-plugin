@@ -705,6 +705,8 @@ class OrbitCompanionWindow(QWidget):
     def _toggle_water(self, checked: bool) -> None:
         self.pet.water_enabled = checked
         self.pet.water_elapsed = 0.0
+        if not checked and self.pet.active_reminder == "water":
+            self.pet.cancel_reminder()
         self._save_settings()
         key = "water_on_toast" if checked else "water_off_toast"
         self.pet.show_bubble(tr(self.pet.lang, key, m=self.pet.water_interval_min), 2.0)
@@ -713,6 +715,8 @@ class OrbitCompanionWindow(QWidget):
     def _toggle_stand(self, checked: bool) -> None:
         self.pet.stand_enabled = checked
         self.pet.stand_elapsed = 0.0
+        if not checked and self.pet.active_reminder == "stand":
+            self.pet.cancel_reminder()
         self._save_settings()
         key = "stand_on_toast" if checked else "stand_off_toast"
         self.pet.show_bubble(tr(self.pet.lang, key, m=self.pet.stand_interval_min), 2.0)

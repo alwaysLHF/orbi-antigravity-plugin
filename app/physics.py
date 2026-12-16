@@ -104,6 +104,7 @@ class PetPhysics:
         self.agy_dot_phase: float = 0.0
 
         # Health care reminders (hydration & stand-up)
+        # reminder_phase: "none" | "alert" (centered, waiting user tap) | "countdown" (30s break timer)
         self.health_enabled: bool = True
         self.water_enabled: bool = True
         self.stand_enabled: bool = True
@@ -112,7 +113,10 @@ class PetPhysics:
         self.water_elapsed: float = 0.0
         self.stand_elapsed: float = 0.0
         self.active_reminder: str | None = None
+        self.reminder_phase: str = "none"
         self.reminder_age: float = 0.0
+        self.reminder_countdown_total: float = 30.0
+        self.reminder_countdown_left: float = 0.0
         self._pending_reminder: str | None = None
 
         # Cling & screen-edge state
@@ -308,46 +312,68 @@ class PetPhysics:
         self.show_bubble(tr(self.lang, "launch_toast"), duration=1.8)
 
     def trigger_reminder(self, kind: str) -> None:
+        """Glides Orbi to screen center and waits for the user to tap & confirm a 30s break."""
         self.wake_up()
         self.active_reminder = kind
+        self.reminder_phase = "alert"
         self.reminder_age = 0.0
+        self.reminder_countdown_left = 0.0
         self._pending_reminder = None
+        self.clung_edge = None
 
         if kind == "water":
             self.water_elapsed = 0.0
-            self.pulse_wave(max_radius=86.0, duration=0.65)
+            self.pulse_wave(max_radius=88.0, duration=0.65)
             self.sx, self.sy = 1.07, 0.94
             self.emit_burst(10, speed_min=45, speed_max=130, accent=True)
-            self.show_bubble(random.choice(tr(self.lang, "water_prompts")), duration=25.0)
+            self.show_bubble(random.choice(tr(self.lang, "water_prompts")), duration=9999.0)
         elif kind == "stand":
             self.stand_elapsed = 0.0
-            self.pulse_wave(max_radius=90.0, duration=0.70)
+            self.pulse_wave(max_radius=92.0, duration=0.70)
             self.sx, self.sy = 0.92, 1.11
-            self.clung_edge = None
-            if self.gravity_mode == GravityMode.NORMAL_G:
-                self.vy = min(self.vy, -300.0)
-            elif self.gravity_mode == GravityMode.ZERO_G:
-                self.vy -= 75.0
             self.emit_burst(12, speed_min=55, speed_max=145, accent=True)
-            self.show_bubble(random.choice(tr(self.lang, "stand_prompts")), duration=25.0)
+            self.show_bubble(random.choice(tr(self.lang, "stand_prompts")), duration=9999.0)
 
-    def acknowledge_reminder(self) -> bool:
-        if self.active_reminder is None:
+    def start_reminder_countdown(self) -> bool:
+        """Transitions an active alert reminder into the 30-second break countdown."""
+        if self.active_reminder is None or self.reminder_phase != "alert":
             return False
+        self.reminder_phase = "countdown"
+        self.reminder_countdown_total = 30.0
+        self.reminder_countdown_left = 30.0
+        self.wake_up()
+        self.pulse_wave(max_radius=86.0, duration=0.58)
+        self.sx, self.sy = 1.08, 0.93
+        self.emit_burst(10, speed_min=50, speed_max=140, accent=True)
+        toast_key = "water_countdown_toast" if self.active_reminder == "water" else "stand_countdown_toast"
+        self.show_bubble(tr(self.lang, toast_key, s=30), duration=32.0, instant=True)
+        return True
+
+    def finish_reminder_countdown(self) -> None:
+        """Completes the 30-second countdown with a starry celebration and resets timers."""
+        if self.active_reminder is None:
+            return
         kind = self.active_reminder
         self.active_reminder = None
+        self.reminder_phase = "none"
         self.reminder_age = 0.0
+        self.reminder_countdown_left = 0.0
         self.wake_up()
-        self.set_mood("starry", 2.4)
-        self.pulse_wave(max_radius=84.0, duration=0.58)
-        self.sx, self.sy = 1.10, 0.91
-        self.emit_burst(14, speed_min=55, speed_max=155, accent=True)
+        self.set_mood("starry", 3.0)
+        self.pulse_wave(max_radius=90.0, duration=0.65)
+        self.sx, self.sy = 1.11, 0.90
+        self.emit_burst(16, speed_min=60, speed_max=170, accent=True)
         if kind == "water":
             self.water_elapsed = 0.0
         else:
             self.stand_elapsed = 0.0
-        self.show_bubble(self.life.on_health_checkin(kind, self.lang), duration=3.6)
-        return True
+        self.show_bubble(self.life.on_health_checkin(kind, self.lang), duration=4.0)
+
+    def cancel_reminder(self) -> None:
+        self.active_reminder = None
+        self.reminder_phase = "none"
+        self.reminder_age = 0.0
+        self.reminder_countdown_left = 0.0
 
     def remaining_reminder_summary(self) -> str:
         if not self.health_enabled or (not self.water_enabled and not self.stand_enabled):
@@ -362,7 +388,13 @@ class PetPhysics:
         return tr(self.lang, "rem_summary_prefix") + " / ".join(parts)
 
     def on_click_pet(self) -> None:
-        if self.acknowledge_reminder():
+        if self.active_reminder is not None:
+            if self.reminder_phase == "alert":
+                self.start_reminder_countdown()
+            else:
+                # During 30s countdown, a playful gentle pulse acknowledges without cancelling
+                self.pulse_wave(max_radius=72.0, duration=0.42)
+                self.sx, self.sy = 1.05, 0.96
             return
         self.wake_up()
         self.clung_edge = None
@@ -499,14 +531,27 @@ class PetPhysics:
                 self.agy_state = "idle"
                 self.agy_label = ""
 
-        # Health reminder timers
+        # Health reminder state machine (alert stays centered until user clicks -> 30s countdown -> celebration)
         if self.active_reminder is not None:
             self.reminder_age += dt
-            if int((self.reminder_age - dt) / 6.0) != int(self.reminder_age / 6.0):
-                self.pulse_wave(max_radius=78.0, duration=0.58)
-            if self.reminder_age >= 25.0:
-                self.active_reminder = None
-                self.reminder_age = 0.0
+            if self.reminder_phase == "alert":
+                # Gentle attention ripple every 4.5s until the user confirms
+                if int((self.reminder_age - dt) / 4.5) != int(self.reminder_age / 4.5):
+                    self.pulse_wave(max_radius=82.0, duration=0.62)
+                # Keep prompt bubble alive while waiting for confirmation
+                if self.bubble_timer < 10.0:
+                    self.bubble_timer = 9999.0
+            elif self.reminder_phase == "countdown":
+                prev_sec = int(math.ceil(self.reminder_countdown_left))
+                self.reminder_countdown_left = max(0.0, self.reminder_countdown_left - dt)
+                cur_sec = int(math.ceil(self.reminder_countdown_left))
+                if cur_sec != prev_sec and cur_sec > 0:
+                    toast_key = "water_countdown_toast" if self.active_reminder == "water" else "stand_countdown_toast"
+                    self.bubble_text = tr(self.lang, toast_key, s=cur_sec)
+                    self.bubble_typed = float(len(self.bubble_text))
+                    self.bubble_timer = max(self.bubble_timer, 5.0)
+                if self.reminder_countdown_left <= 0.0:
+                    self.finish_reminder_countdown()
         elif self.health_enabled:
             if self.water_enabled:
                 self.water_elapsed += dt
@@ -600,7 +645,19 @@ class PetPhysics:
         self.turn_y += (target_ty - self.turn_y) * min(1.0, dt * follow_speed)
 
         if not self.dragging:
-            if dock_open:
+            if self.active_reminder is not None and not dock_open:
+                # Smoothly glide Orbi to the center of the screen so the reminder is impossible to miss!
+                cx_t = (bounds.left + bounds.right) * 0.5
+                cy_t = (bounds.top + bounds.bottom) * 0.45
+                dx_t = cx_t - self.x
+                dy_t = cy_t - self.y
+                self.vx += (dx_t * 16.0 - self.vx * 6.5) * dt
+                self.vy += (dy_t * 16.0 - self.vy * 6.5) * dt
+                self.x += self.vx * dt
+                self.y += self.vy * dt
+                self.clung_edge = None
+                self._clamp_bounds_soft(bounds)
+            elif dock_open:
                 self.vx *= math.exp(-7.5 * dt)
                 self.vy *= math.exp(-7.5 * dt)
                 self.x += self.vx * dt

@@ -15,7 +15,7 @@
 - **Real Personality, Moods & Dynamic Topics / 有脾气、懂作息、聊你关心的事**
   Tracks persistent mood, energy, and circadian rhythm across 3 distinct personalities (**Warm / Witty / Bubbly**). Tap gently and it blushes (`shy`); fling it hard into walls and it pouts (`annoyed`). Customize your own **Topics array** (built-in Life & Fun Facts + optional live RSS news & custom keywords/RSS URLs) with clickable `↗` links to read full articles.
 - **Zero-Interruption Health Care / 懂节奏的健康守护**
-  Independent **Hydration** and **Stand-Up** reminders (`1–360 min` custom input) that wait politely if Antigravity is busy, then nudge you with aqua droplet or emerald stretch animations — tap Orbi once to check in.
+  Independent **Hydration** and **Stand-Up** reminders (`1–360 min` custom input) that wait politely if Antigravity is busy, then glide Orbi smoothly to the **center of your screen** so you won't miss it — tap once to confirm and start a guided **30-second OLED countdown** before returning to orbit.
 - **Bilingual Auto-Locale / 中英文自动跟随系统**
   Matches your OS language automatically on first run (`System / 中文 / English`) and switches live without restart.
 

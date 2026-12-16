@@ -308,7 +308,23 @@ class OrbitRenderer:
                 (face_rx - 2.4 * scale) * 2.0,
                 (face_ry - 2.4 * scale) * 2.0,
             )
-            if pet.active_reminder is not None or pet.agy_state == "waiting":
+            if pet.active_reminder is not None and pet.reminder_phase == "countdown":
+                # Smooth depleting circular 30-second countdown progress ring!
+                frac = max(0.0, min(1.0, pet.reminder_countdown_left / max(1.0, pet.reminder_countdown_total)))
+                # Subtle track ring
+                painter.setPen(QPen(_c(glow_hex, 55), 2.4 * scale))
+                painter.drawEllipse(arc_rect)
+                # Glowing remaining-time arc starting from 12 o'clock (90 deg) clockwise
+                span = int(round(-360.0 * frac * 16.0))
+                bloom_p = QPen(_c(glow_hex, 130), 4.6 * scale)
+                bloom_p.setCapStyle(Qt.PenCapStyle.RoundCap)
+                painter.setPen(bloom_p)
+                painter.drawArc(arc_rect, 90 * 16, span)
+                core_p = QPen(_c(core_hex, 255), 2.2 * scale)
+                core_p.setCapStyle(Qt.PenCapStyle.RoundCap)
+                painter.setPen(core_p)
+                painter.drawArc(arc_rect, 90 * 16, span)
+            elif pet.active_reminder is not None or pet.agy_state == "waiting":
                 pulse = 0.48 + 0.52 * (0.5 + 0.5 * math.sin(pet.agy_dot_phase))
                 painter.setPen(QPen(_c(glow_hex, int(205 * pulse)), 2.2 * scale))
                 painter.drawEllipse(arc_rect)
@@ -418,7 +434,38 @@ class OrbitRenderer:
         mood = pet.mood
         core_hex, glow_hex = self._effective_oled_colors(pet, finish)
 
-        # Health reminder OLED animations
+        # Health reminder OLED animations (Stage 1: alert icon; Stage 2: crisp 30s countdown digits!)
+        if pet.active_reminder is not None and pet.reminder_phase == "countdown" and mood not in ("grabbed", "dizzy"):
+            sec_num = max(1, int(math.ceil(pet.reminder_countdown_left)))
+            num_text = str(sec_num)
+
+            # Soft radial bloom behind countdown digits
+            glow_bg = QRadialGradient(QPointF(cx, cy), 22.0 * scale)
+            glow_bg.setColorAt(0.0, _c(glow_hex, 85))
+            glow_bg.setColorAt(1.0, _c(glow_hex, 0))
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QBrush(glow_bg))
+            painter.drawEllipse(QPointF(cx, cy), 22.0 * scale, 22.0 * scale)
+
+            # Bold luminous countdown number centered cleanly in OLED glass
+            num_font = QFont("Segoe UI", max(10, int(round(17.5 * scale))))
+            num_font.setWeight(QFont.Weight.Bold)
+            painter.setFont(num_font)
+            num_rect = QRectF(cx - 26.0 * scale, cy - 16.0 * scale, 52.0 * scale, 28.0 * scale)
+            painter.setPen(_c(glow_hex, 170))
+            painter.drawText(num_rect.translated(0, 0.8 * scale), Qt.AlignmentFlag.AlignCenter, num_text)
+            painter.setPen(_c(core_hex, 255))
+            painter.drawText(num_rect, Qt.AlignmentFlag.AlignCenter, num_text)
+
+            # Tiny "SEC" micro-label below digits
+            sub_font = QFont("Segoe UI", max(6, int(round(6.8 * scale))))
+            sub_font.setWeight(QFont.Weight.DemiBold)
+            painter.setFont(sub_font)
+            sub_rect = QRectF(cx - 20.0 * scale, cy + 9.5 * scale, 40.0 * scale, 11.0 * scale)
+            painter.setPen(_c(glow_hex, 215))
+            painter.drawText(sub_rect, Qt.AlignmentFlag.AlignCenter, "SEC")
+            return
+
         if pet.active_reminder == "water" and mood not in ("grabbed", "dizzy"):
             for side in (-1, 1):
                 ex = cx + side * eye_sep
