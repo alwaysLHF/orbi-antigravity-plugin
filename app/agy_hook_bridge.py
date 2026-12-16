@@ -113,7 +113,8 @@ def _is_auto_launch_enabled() -> bool:
                 return data["auto_launch"]
     except Exception:
         pass
-    return True
+    # Opt-in on fresh installs to avoid silent background launches without explicit user action
+    return False
 
 
 def _was_manually_dismissed(conv_id: str) -> bool:
@@ -214,9 +215,8 @@ def main() -> int:
     except Exception:
         pass
 
-    if event == "PreToolUse":
-        sys.stdout.write('{"decision": "allow"}\n')
-    elif event == "Stop":
+    # Strictly observe-only: omit "decision" on PreToolUse so normal Antigravity permission checks remain untouched
+    if event == "Stop":
         sys.stdout.write('{"decision": "stop"}\n')
     else:
         sys.stdout.write("{}\n")

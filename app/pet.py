@@ -141,7 +141,7 @@ class OrbitCompanionWindow(QWidget):
         self.finish_key: str = "titanium"
         self.lang_mode: str = "auto"
         self.always_on_top: bool = True
-        self.auto_launch: bool = True
+        self.auto_launch: bool = False
         self._last_conv_id: str = ""
 
         self._data_dir = Path(__file__).resolve().parent / "data"
@@ -256,7 +256,7 @@ class OrbitCompanionWindow(QWidget):
         if isinstance(data.get("auto_launch"), bool):
             self.auto_launch = data["auto_launch"]
         else:
-            self.auto_launch = is_windows_startup_enabled() or True
+            self.auto_launch = is_windows_startup_enabled()
         if data.get("language") in SUPPORTED_LANG_MODES:
             self.lang_mode = data["language"]
         if data.get("personality") in PERSONALITY_ORDER:
