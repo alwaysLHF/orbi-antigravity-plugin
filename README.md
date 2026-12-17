@@ -1,74 +1,136 @@
+<div align="center">
+
 # Orbi — Anti-Gravity Desktop Companion
 
-> **Your living anti-gravity AI co-pilot on the desktop** — glance at live Antigravity progress, enjoy playful zero-G physics, get gentle hydration & stretch reminders, and hear thoughts on topics you love.
->
-> **把 Antigravity 变成桌面上会呼吸的反重力伙伴**：余光一眼看懂 AI 思考与完工、温和提醒喝水站立、支持自定义主题与 3 种性格陪你聊天。
+### Stop Alt-Tabbing to Check If Your AI Agent Finished.
 
----
+A pure-Python, zero-Electron floating desktop co-pilot for **Google Antigravity** — glance at live AI agent progress from your peripheral vision, wear 15 procedural 3D hats, enjoy 60 FPS live day/night weather VFX, and get polite break reminders that never interrupt flow.
 
-## Why You'll Love Orbi / 为什么你会爱上 Orbi
+[![License: MIT](https://img.shields.io/badge/License-MIT-34D399.svg)](./LICENSE)
+[![Release](https://img.shields.io/badge/Version-v1.1.0-FBBF24.svg)](https://github.com/alwaysLHF/orbi-antigravity-plugin/releases)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-38BDF8.svg)](#platform-support)
+[![Runtime](https://img.shields.io/badge/Pure%20PySide6-Zero%20Electron-A78BFA.svg)](#architecture--privacy)
+[![Privacy](https://img.shields.io/badge/Privacy-100%25%20Local%20Hooks-2DD4BF.svg)](#architecture--privacy)
 
-- **Glanceable AI Progress / 切屏不焦虑，余光知进度**
-  Switch to your browser or chat while Antigravity runs long tasks. One glance at Orbi tells you everything: a rotating cyan light arc means thinking or editing code, an amber pulse alerts you to tool errors, and **starry eyes with a glowing ripple** celebrate task completion.
-- **Minimalist Hardware Craft & 15 3D Hats / 极简硬件美学与 15 套 3D 立体头饰**
-  Pure vector-rendered brushed metal & ceramic finishes (`Titanium / Obsidian / Glacier / Pearl`) with a pitch-black 2.5D curved OLED face that turns naturally toward your cursor. Dress Orbi in **15 procedural 3D spherical-wrapped hats & masks** (Wizard, Fortune Caishen, Watermelon, Lion Dance, Bunny Ears, Afro, Pineapple, Sprout Chick, Royal Crown, Artist Beret, Plush Bug, Ace Cowboy, Knit Pom Beanie, Dr. Doom Hood + Cut-out Iron Mask, and Christmas Antler Hat + Rudolph Red Nose) that rotate 1:1 with Orbi's gaze and cast sphere-clipped shadows.
-- **Live Day/Night Weather VFX / 实时天气联动与 7 套昼夜动效**
-  Syncs local real-time weather automatically (or pick/type any city via the built-in searchable dropdown) with 60 FPS ambient animations for **Sunny (switches automatically to a glowing crescent moon & twinkling stars at night!) / Cloudy / Rain (with crown splashes) / Thunderstorm (with forked lightning) / Snow / Wind / Fog**, plus an independent one-click ON/OFF toggle and preview mode.
-- **Real Personality, Moods & Dynamic Topics / 有脾气、懂作息、聊你关心的事**
-  Tracks persistent mood, energy, and circadian rhythm across 3 distinct personalities (**Warm / Witty / Bubbly**). Tap gently and it blushes (`shy`); fling it hard into walls and it pouts (`annoyed`). Customize your own **Topics array** (built-in Life & Fun Facts + optional live RSS news & custom keywords/RSS URLs) with clickable `↗` links and comfortable 1.5–2 minute bubble readability.
-- **Zero-Interruption Health Care / 懂节奏的健康守护**
-  Independent **Hydration** and **Stand-Up** reminders (`1–360 min` custom input) that wait politely if Antigravity is busy, then glide Orbi smoothly to the **center of your screen** so you won't miss it — tap once to confirm and start a guided **30-second OLED countdown** before returning to orbit.
-- **Bilingual Auto-Locale / 中英文自动跟随系统**
-  Matches your OS language automatically on first run (`System / 中文 / English`) and switches live without restart.
+<br />
 
----
+![Orbi 15-Second Demo](./assets/orbi-demo.gif)
 
-## Quick Install & First Run / 安装与首次运行
+<br />
 
-### Option 1: Install via Antigravity CLI (after publishing to GitHub)
 ```bash
 agy plugin install https://github.com/alwaysLHF/orbi-antigravity-plugin
 ```
 
-### Option 2: Manual Local Install
-1. Clone or copy this directory into `~/.gemini/config/plugins/orbit-companion/`.
-2. Launch once — the bundled cross-platform `app/launcher.py` automatically creates `app/.venv` and installs `PySide6-Essentials`:
-   - **Windows**: Double-click `app/start_pet.vbs`, or ask Antigravity *"召唤 Orbi 到桌面"*.
-   - **macOS / Linux**: Run `bash app/start_pet.sh`, or ask Antigravity *"Launch Orbi"*.
+[Features](#why-orbi) · [3D Hats & Weather](#15-procedural-3d-hats--7-live-daynight-weather-vfx) · [Install](#quick-install--first-run) · [Architecture & Privacy](#architecture--privacy) · [中文简介](#中文简介-chinese-overview)
+
+</div>
 
 ---
 
-## Controls / 交互一览
+## Why Orbi?
 
-- **Left-click**: Pet Orbi (tap 3× fast to make it blush; tap during a reminder to check in)
-- **Left-drag & fling**: Throw across your screen with zero-G bounce physics
-- **Double-click**: Cycle `0G` Zero-G Float → `-G` Anti-Gravity Ceiling → `+G` Normal Gravity
-- **Right-click**: Toggle the streamlined frosted-glass quick bar (`0G` / `-G` / `+G` / `⚙ Control Center` / `Launch` / `Quit`)
-- **Click speech bubble**: Open the full article in your browser when `↗` is shown, or gently dismiss plain long-stay bubbles early
+When an AI coding agent runs a 2-minute refactor or test suite, you switch to docs, Slack, or a browser — and then end up **Alt-Tabbing back every 15 seconds** just to check if it finished or hit an error.
+
+| Pain Point | Without Orbi | With Orbi |
+| :--- | :--- | :--- |
+| **Long AI Agent Runs** | Compulsive Alt-Tabbing breaks flow | Peripheral-vision **cyan arc** (coding), **amber pulse** (error), and **starry eyes** (done) |
+| **Desktop Widget Bloat** | 250–400 MB Electron / Chromium apps | Pure **PySide6 `QPainter`** vector engine — zero Electron, zero browser runtime |
+| **Avatar Customization** | Flat 2D PNG stickers pasted on top | **15 procedural 3D spherical-wrapped hats & masks** synced 1:1 with cursor gaze |
+| **Break & Health Timers** | Intrusive full-screen popups mid-compile | Waits politely while your AI is active, then glides to center for a **30s OLED countdown** |
+| **Code & Prompt Privacy** | Cloud telemetry or opaque background daemons | **100% local `hooks.json`** writes normalized state tags only — zero code ever leaves your disk |
 
 ---
 
-## Platform Support / 平台支持矩阵
+## 15 Procedural 3D Hats & 7 Live Day/Night Weather VFX
+
+Every hat, mask, shadow, raindrop, snowflake, forked lightning bolt, and crescent moon is **100% procedurally drawn in Python with Qt `QPainter`** — zero PNG sprite sheets, razor-sharp at any DPI.
+
+<div align="center">
+
+![Orbi 15 Procedural 3D Hats & 7 Live Weather VFX](./assets/orbi-showcase.png)
+
+</div>
+
+- **True 3D Spherical Projection (`app/hats.py`)**: Computes 3D head pose (`yaw`, `pitch`) every frame and renders in 3 depth layers (`draw_hat_back` → sphere-clipped ambient occlusion `draw_hat_shadow` → `draw_hat_front`). Includes **Dr. Doom Hood + Cut-out Iron Mask**, **Christmas Antler Hat + Rudolph Red Nose**, **Ace Cowboy**, **Wizard**, **Fortune Caishen**, **Lion Dance**, **Plush Bug**, **Sprout Chick**, **Knit Pom Beanie**, **Royal Crown**, **Artist Beret**, **Bunny Ears**, **Watermelon**, **Pineapple**, and **Afro**.
+- **Live Day/Night Weather VFX (`app/weather.py`)**: Syncs real-time local weather via free Open-Meteo (no API key) or lets you pick/type any city via the built-in searchable dropdown. Features 60 FPS animations for **Sunny** (*auto-switches to a glowing crescent moon & twinkling stars at night*), **Cloudy**, **Rain** (with crown splashes), **Thunderstorm** (with forked lightning), **Snow** (6-point crystals), **Wind**, and **Fog**, plus a 1-click ON/OFF toggle.
+- **Anti-Gravity Physics & Personality**: Switch live between **`0G` Zero-G Float**, **`-G` Ceiling Anti-Gravity**, and **`+G` Normal Gravity**. Fling Orbi across your screen to watch it bounce and pout, or pet it 3× fast to make it blush. Comes with 4 brushed-metal/ceramic hardware finishes (`Titanium / Obsidian / Glacier / Pearl`), 3 personalities (`Warm / Witty / Bubbly`), and automatic OS language detection (`English / 中文`).
+
+---
+
+## Quick Install & First Run
+
+### Option 1: Antigravity CLI (Recommended)
+
+```bash
+agy plugin install https://github.com/alwaysLHF/orbi-antigravity-plugin
+```
+
+Then ask Antigravity **"Launch Orbi"** (or *"召唤 Orbi 到桌面"*).
+
+### Option 2: Manual / Standalone Local Run
+
+1. Clone this repository into `~/.gemini/config/plugins/orbit-companion/`:
+   ```bash
+   git clone https://github.com/alwaysLHF/orbi-antigravity-plugin.git ~/.gemini/config/plugins/orbit-companion
+   ```
+2. Launch once — the bundled cross-platform `app/launcher.py` automatically creates an isolated `app/.venv` and installs `PySide6-Essentials`:
+   - **Windows**: Double-click `app/start_pet.vbs`, or run `python app/launcher.py`.
+   - **macOS / Linux**: Run `bash app/start_pet.sh`.
+
+---
+
+## Controls
+
+| Action | Behavior |
+| :--- | :--- |
+| **Left-click** | Pet Orbi (tap 3× fast to blush; tap during a break reminder to start the 30s OLED check-in) |
+| **Left-drag & fling** | Toss Orbi across your monitor with zero-G wall bounce physics |
+| **Double-click** | Cycle gravity modes: `0G` Zero-G → `-G` Ceiling → `+G` Normal Gravity |
+| **Right-click** | Open the streamlined frosted-glass quick bar (`0G` / `-G` / `+G` / `⚙ Control Center` / `Launch` / `Quit`) |
+| **Click speech bubble** | Open the source article when `↗` is shown, or dismiss long-stay bubbles early |
+
+---
+
+## Architecture & Privacy
+
+Orbi is built to be auditable, tiny, and respectful of developer privacy:
+
+- **Zero Telemetry & 100% Local AI Sync**: Bundled Antigravity `hooks.json` runs a local Python stdlib script (`hooks/agy_hook.py`) that only writes normalized status tags (`thinking`, `coding`, `done`, `error`) to `app/data/agy_status.json`. **Prompts, source code, and conversation history are never read, stored, or uploaded.**
+- **Opt-In Live News**: Fresh installs default to offline-only topics (`online_news_enabled: false`). Enabling **Live News** fetches public RSS/Atom feeds directly from your machine and caches headlines in `app/data/topic_cache.json`.
+- **Toggleable Weather Sync**: When Weather VFX is enabled in `Auto` mode, Orbi queries [Open-Meteo](https://open-meteo.com/) (and IP geolocation only if no city is configured) every 25 minutes, caching locally in `app/data/weather_cache.json`. Disable anytime in one click.
+
+### Platform Support
 
 | Capability | Windows 10/11 | macOS / Linux |
 | :--- | :---: | :---: |
 | Transparent frameless anti-gravity UI & Control Center | Full | Full |
 | Cross-platform Antigravity `hooks.json` live sync | Full | Full |
 | Single-instance lock | Win32 Named Mutex | POSIX `flock` |
-| Always-on-top over other topmost windows | Native 64-bit Win32 Guard | Standard Qt `WindowStaysOnTopHint` |
+| Always-on-top over other topmost windows | Native 64-bit Win32 Guard | Qt `WindowStaysOnTopHint` |
 | OS boot auto-start toggle | Automatic Startup `.lnk` | Chat auto-launch supported |
 
 ---
 
-## Privacy & Network Disclosure / 隐私与联网说明
+## License & Third-Party Notices
 
-- **100% Local by Default**：Bundled Antigravity hooks run locally using Python's standard library and only write normalized status tags (e.g., `thinking`, `coding`, `done`) to local `app/data/agy_status.json`. **Prompts, code, and conversation contents are never uploaded or transmitted.**
-- **Optional Live News (Opt-In)**：Fresh installations default to offline-only mode (`online_news_enabled: false`). Enabling **Live News / 联网资讯** fetches public RSS/Atom feeds directly in a background thread and caches headlines locally in `app/data/topic_cache.json`.
-- **Live Weather Sync (Toggleable)**：When Weather FX is enabled in `Auto` mode, Orbi queries Open-Meteo (and IP geolocation only if no city is specified) every 25 minutes and caches the summary locally in `app/data/weather_cache.json`. Toggle Weather FX off anytime in the Control Center or tray menu.
+- Original plugin source code and procedural vector artwork are licensed under the **MIT License** (see [LICENSE](./LICENSE)).
+- GUI rendering dynamically imports **PySide6-Essentials** (Qt for Python), distributed separately under **LGPLv3**.
 
 ---
 
-## License & Third-Party Notices / 开源许可
+<details>
+<summary><h2>中文简介 (Chinese Overview)</h2></summary>
 
-- Original plugin source code and vector artwork are licensed under the **MIT License** (see [LICENSE](./LICENSE)).
-- GUI rendering dynamically imports **PySide6-Essentials** (Qt for Python), distributed separately under **LGPLv3**.
+**Orbi** 是一款基于纯 Python (`PySide6`) 打造的反重力桌面 AI 伴侣插件，专为 **Google Antigravity** 设计（无需 Electron，轻巧低占内存，默认 100% 本地运行）：
+
+- **切屏不焦虑，余光知进度**：AI 写代码或执行长任务时，你可以放心切去浏览器或聊天窗口。瞄一眼 Orbi 即可掌握状态——蓝色旋转光弧表示正在思考/改代码，琥珀色提示报错，**星星眼 + 扩散光波**代表任务已完工。
+- **15 套纯数学 3D 立体头饰与面具**：非平面贴图，基于 3D 球面投影与视线 1:1 同步旋转（含毁灭博士铁面兜帽、圣诞麋鹿角 + 红鼻子、艾斯牛仔帽、财神帽、醒狮帽、毛绒虫虫、魔法帽、针织毛球帽等）。
+- **实时昼夜天气动效（7 套 60 FPS）**：支持自动定位或下拉搜索/输入全国热门与全球城市；晴天夜晚自动切换为发光弯月与闪烁星辰，另有下雪、雷雨闪电、降雨水花、多云、大风、雾天，并支持一键开关。
+- **有温度的健康守护与自定义话题**：支持喝水/站立独立定时提醒（AI 忙碌时自动延后，不打断心流），点击后开启 30 秒屏幕倒计时；支持自定义关注话题与可选 RSS 联网资讯。
+- **一键安装**：
+  ```bash
+  agy plugin install https://github.com/alwaysLHF/orbi-antigravity-plugin
+  ```
+
+</details>
