@@ -1,8 +1,8 @@
 {
   "name": "orbit-companion",
   "displayName": "Orbi — Anti-Gravity Companion",
-  "version": "1.0.0",
-  "description": "A living anti-gravity desktop companion for Antigravity — glance at live AI progress, enjoy zero-G physics, get gentle hydration & stretch reminders, and hear thoughts on topics you love.",
+  "version": "1.1.0",
+  "description": "A living anti-gravity desktop companion for Antigravity — glance at live AI progress, dress Orbi in 15 3D wearable hats, enjoy live day/night weather VFX, gentle health reminders, and topic thoughts.",
   "author": {
     "name": "liuhongfei",
     "url": "https://github.com/alwaysLHF"

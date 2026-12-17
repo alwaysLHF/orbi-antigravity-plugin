@@ -19,9 +19,13 @@ from PySide6.QtGui import (
     QRadialGradient,
 )
 
+from hats import draw_hat_back, draw_hat_front, draw_hat_shadow, hat_top_clearance
 from i18n import tr
 from physics import PetPhysics
 from themes import GravityMode, ShellFinish
+from weather import draw_weather_back, draw_weather_front, weather_top_clearance
+
+POD_CY_RATIO = 0.58
 
 
 def _c(hex_str: str, alpha: int = 255) -> QColor:
@@ -76,7 +80,7 @@ class OrbitRenderer:
         painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
 
         cx = width * 0.5
-        cy = height * 0.48
+        cy = height * POD_CY_RATIO
         scale = pet.scale
 
         bob_amp = 2.8 if pet.gravity_mode == GravityMode.ZERO_G else 1.4
@@ -95,17 +99,32 @@ class OrbitRenderer:
         # 3. Grounded ambient shadow + floating maglev telemetry bar
         self._draw_maglev_aura(painter, body_cx, body_cy, pet, finish)
 
-        # 4. Original Chamfered Squircle Orbit Pod + 2.5D Turning OLED Display
+        # 3.5 Ambient weather background layer (sunbeams, clouds, lightning, fog, rear drops/snow)
+        hat_clear = hat_top_clearance(pet.hat_key)
+        draw_weather_back(painter, body_cx, body_cy, pet.weather_fx, scale, hat_clearance=hat_clear)
+
+        # 4. Original Chamfered Squircle Orbit Pod + 2.5D Turning OLED Display + 3-Layer 3D Hat
+        has_hat = bool(pet.hat_key and pet.hat_key != "none")
         painter.save()
         painter.translate(body_cx, body_cy)
         painter.rotate(pet.tilt)
         painter.scale(pet.sx, pet.sy)
+        if has_hat:
+            draw_hat_back(painter, pet.hat_key, pet, scale)
         self._draw_orbit_pod(painter, pet, finish, scale)
+        if has_hat:
+            draw_hat_front(painter, pet.hat_key, pet, finish, scale)
         painter.restore()
 
-        # 5. Top Speech Bubble (auto-wraps cleanly, clickable when linked to a news URL)
+        # 4.5 Ambient weather foreground layer (raindrops, crown splashes, snowflakes, leaves)
+        draw_weather_front(painter, body_cx, body_cy, pet.weather_fx, scale, hat_clearance=hat_clear)
+
+        # 5. Top Speech Bubble (auto-wraps cleanly, automatically clears active hat & overhead weather sky)
         toast_below = pet.near_top_edge and dock_progress < 0.05
-        toast_anchor_y = (body_cy + 58.0 * scale) if toast_below else (body_cy - 54.0 * scale)
+        wx_clear = weather_top_clearance(pet.weather_fx.condition)
+        toast_anchor_y = (
+            (body_cy + 58.0 * scale) if toast_below else (body_cy - (54.0 + hat_clear + wx_clear) * scale)
+        )
         self._draw_toast(
             painter, cx, toast_anchor_y, width, pet, finish, below=toast_below, max_h=height, hovered=bubble_hovered
         )
@@ -359,6 +378,15 @@ class OrbitRenderer:
         )
 
         painter.restore()
+
+        # 4. Curved ambient-occlusion shadow cast by the active hat strictly onto Orbi's 3D sphere
+        if pet.hat_key and pet.hat_key != "none":
+            painter.save()
+            outer_clip = QPainterPath()
+            outer_clip.addEllipse(QPointF(0, 0), r, r)
+            painter.setClipPath(outer_clip)
+            draw_hat_shadow(painter, pet.hat_key, pet, scale)
+            painter.restore()
 
     def _draw_oled_path(
         self,
@@ -902,10 +930,7 @@ class OrbitRenderer:
             ("zero_g", "0G", tr(lang, "dock_zero_g"), pet.gravity_mode == GravityMode.ZERO_G, False),
             ("anti_g", "-G", tr(lang, "dock_anti_g"), pet.gravity_mode == GravityMode.ANTI_G, False),
             ("normal_g", "+G", tr(lang, "dock_normal_g"), pet.gravity_mode == GravityMode.NORMAL_G, False),
-            ("sync", "AI", tr(lang, "dock_sync"), pet.agy_sync_enabled, False),
-            ("health", "H", tr(lang, "dock_health", summary=pet.remaining_reminder_summary()), pet.health_enabled and (pet.water_enabled or pet.stand_enabled), False),
-            ("orbit", "O", tr(lang, "dock_orbit"), pet.orbit_cursor, False),
-            ("finish", "F", tr(lang, "dock_finish"), False, False),
+            ("settings", "S", tr(lang, "dock_settings"), False, False),
             ("launch", "L", tr(lang, "dock_launch"), False, False),
             ("quit", "X", tr(lang, "dock_quit"), False, True),
         ]
@@ -990,39 +1015,18 @@ class OrbitRenderer:
         painter.setPen(pen)
         painter.setBrush(Qt.BrushStyle.NoBrush)
 
-        if key == "sync":
-            p = QPainterPath()
-            p.moveTo(cx - 6.0, cy + 0.5)
-            p.lineTo(cx - 3.2, cy + 0.5)
-            p.lineTo(cx - 1.4, cy - 4.2)
-            p.lineTo(cx + 1.4, cy + 4.4)
-            p.lineTo(cx + 3.2, cy + 0.5)
-            p.lineTo(cx + 6.0, cy + 0.5)
-            painter.drawPath(p)
-
-        elif key == "health":
-            drop = QPainterPath()
-            drop.moveTo(cx, cy - 5.4)
-            drop.cubicTo(cx + 4.6, cy - 0.6, cx + 4.2, cy + 4.8, cx, cy + 4.8)
-            drop.cubicTo(cx - 4.2, cy + 4.8, cx - 4.6, cy - 0.6, cx, cy - 5.4)
-            painter.drawPath(drop)
-
-        elif key == "orbit":
-            painter.drawEllipse(QPointF(cx, cy), 5.6, 5.6)
+        if key == "settings":
+            # Crisp minimalist 6-tooth gear icon for Control Center
+            painter.drawEllipse(QPointF(cx, cy), 4.0, 4.0)
+            for i in range(6):
+                ang = i * (math.tau / 6.0)
+                painter.drawLine(
+                    QPointF(cx + math.cos(ang) * 4.2, cy + math.sin(ang) * 4.2),
+                    QPointF(cx + math.cos(ang) * 6.0, cy + math.sin(ang) * 6.0),
+                )
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(color)
-            painter.drawEllipse(QPointF(cx, cy), 1.9, 1.9)
-            painter.drawEllipse(QPointF(cx + 4.3, cy - 3.6), 1.5, 1.5)
-
-        elif key == "finish":
-            painter.drawEllipse(QPointF(cx, cy), 5.4, 5.4)
-            half = QPainterPath()
-            half.moveTo(cx, cy - 5.2)
-            half.arcTo(QRectF(cx - 5.2, cy - 5.2, 10.4, 10.4), 90, -180)
-            half.closeSubpath()
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(color)
-            painter.drawPath(half)
+            painter.drawEllipse(QPointF(cx, cy), 1.5, 1.5)
 
         elif key == "launch":
             p = QPainterPath()

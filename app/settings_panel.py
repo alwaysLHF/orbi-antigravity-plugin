@@ -9,7 +9,9 @@ from PySide6.QtCore import QPoint, QRect, QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
+    QComboBox,
     QFrame,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QLayout,
@@ -22,10 +24,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from hats import HAT_ORDER, build_hat_icon
 from i18n import SUPPORTED_LANG_MODES, tr
 from persona import PERSONALITY_ORDER
 from themes import FINISH_ORDER
 from topics import topic_display_name
+from weather import POPULAR_CITIES_ZH, WEATHER_MODES
 
 if TYPE_CHECKING:
     from pet import OrbitCompanionWindow
@@ -99,6 +103,26 @@ QPushButton#Chip:hover {
     color: #FFFFFF;
 }
 QPushButton#Chip[active="true"] {
+    background: rgba(6, 182, 212, 62);
+    color: #E6FBFF;
+    border: 1px solid rgba(56, 189, 248, 195);
+    font-weight: 600;
+}
+QPushButton#HatChip {
+    background: rgba(255, 255, 255, 13);
+    color: #C2D0E6;
+    border: 1px solid rgba(255, 255, 255, 20);
+    border-radius: 11px;
+    padding: 4px 6px;
+    font-family: "Microsoft YaHei UI";
+    font-size: 8.2pt;
+    text-align: left;
+}
+QPushButton#HatChip:hover {
+    background: rgba(255, 255, 255, 26);
+    color: #FFFFFF;
+}
+QPushButton#HatChip[active="true"] {
     background: rgba(6, 182, 212, 62);
     color: #E6FBFF;
     border: 1px solid rgba(56, 189, 248, 195);
@@ -187,6 +211,42 @@ QLineEdit#TopicInput {
 QLineEdit#TopicInput:focus {
     background: rgba(255, 255, 255, 22);
     border: 1px solid rgba(56, 189, 248, 200);
+}
+QComboBox#CityCombo {
+    background: rgba(255, 255, 255, 14);
+    color: #F0F6FF;
+    border: 1px solid rgba(255, 255, 255, 28);
+    border-radius: 11px;
+    padding: 3px 10px;
+    font-family: "Microsoft YaHei UI";
+    font-size: 8.5pt;
+}
+QComboBox#CityCombo:focus, QComboBox#CityCombo:on {
+    background: rgba(255, 255, 255, 22);
+    border: 1px solid rgba(56, 189, 248, 200);
+}
+QComboBox#CityCombo::drop-down {
+    subcontrol-origin: padding;
+    subcontrol-position: top right;
+    width: 24px;
+    border: none;
+    background: transparent;
+}
+QComboBox#CityCombo::down-arrow {
+    image: none;
+    width: 0px;
+    height: 0px;
+    border: none;
+}
+QComboBox#CityCombo QAbstractItemView {
+    background-color: rgba(15, 20, 30, 248);
+    color: #E6F0FF;
+    border: 1px solid rgba(56, 189, 248, 120);
+    border-radius: 10px;
+    selection-background-color: rgba(56, 189, 248, 95);
+    selection-color: #FFFFFF;
+    padding: 4px;
+    outline: none;
 }
 QSpinBox#CustomSpin {
     background: rgba(255, 255, 255, 14);
@@ -314,6 +374,61 @@ class FlowLayout(QLayout):
         return y + line_h - rect.y()
 
 
+class CityComboBox(QComboBox):
+    """Editable city dropdown with crisp custom chevron and topmost-safe popup z-order."""
+
+    def showPopup(self) -> None:  # noqa: N802
+        super().showPopup()
+        popup = self.view().window()
+        if popup is not None:
+            popup.raise_()
+            try:
+                import ctypes
+                import sys
+
+                if sys.platform == "win32":
+                    from ctypes import wintypes
+
+                    u32 = ctypes.windll.user32
+                    u32.SetWindowPos.argtypes = [
+                        wintypes.HWND,
+                        wintypes.HWND,
+                        ctypes.c_int,
+                        ctypes.c_int,
+                        ctypes.c_int,
+                        ctypes.c_int,
+                        wintypes.UINT,
+                    ]
+                    u32.SetWindowPos(
+                        wintypes.HWND(int(popup.winId())),
+                        wintypes.HWND(-1),  # HWND_TOPMOST
+                        0,
+                        0,
+                        0,
+                        0,
+                        0x0002 | 0x0001 | 0x0010,  # SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE
+                    )
+            except Exception:
+                pass
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        super().paintEvent(event)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        cx = self.width() - 13.0
+        cy = self.height() * 0.5
+        pen = QPen(QColor("#96A7C2"), 1.5)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        painter.setPen(pen)
+        chev = QPainterPath()
+        chev.moveTo(cx - 3.6, cy - 1.6)
+        chev.lineTo(cx, cy + 2.2)
+        chev.lineTo(cx + 3.6, cy - 1.6)
+        painter.drawPath(chev)
+        painter.end()
+
+
 class OrbitSettingsPanel(QWidget):
     """Frameless 2-tab frosted-glass Control Center positioned beside Orbit Companion."""
 
@@ -337,6 +452,8 @@ class OrbitSettingsPanel(QWidget):
         self._stand_chips: dict[int, QPushButton] = {}
         self._chatter_chips: dict[int, QPushButton] = {}
         self._finish_chips: dict[str, QPushButton] = {}
+        self._hat_chips: dict[str, QPushButton] = {}
+        self._weather_chips: dict[str, QPushButton] = {}
         self._personality_chips: dict[str, QPushButton] = {}
         self._scale_chips: dict[float, QPushButton] = {}
         self._lang_chips: dict[str, QPushButton] = {}
@@ -512,6 +629,57 @@ class OrbitSettingsPanel(QWidget):
         c_row.addWidget(self._make_step_btn("+", lambda: self._step_chatter(1)))
         lay.addLayout(c_row)
 
+        lay.addWidget(self._divider())
+
+        # Weather & live ambient VFX (with dedicated ON/OFF toggle + 4x2 mode grid)
+        wx_hdr = QHBoxLayout()
+        self.wx_sec_label = QLabel("")
+        self.wx_sec_label.setObjectName("Section")
+        wx_hdr.addWidget(self.wx_sec_label)
+        self.wx_status_label = QLabel("")
+        self.wx_status_label.setObjectName("Sub")
+        wx_hdr.addSpacing(4)
+        wx_hdr.addWidget(self.wx_status_label, 1)
+        self.wx_toggle_btn = self._make_toggle("", self._on_toggle_weather)
+        wx_hdr.addWidget(self.wx_toggle_btn)
+        self.wx_report_btn = QPushButton("")
+        self.wx_report_btn.setObjectName("ActionBtn")
+        self.wx_report_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.wx_report_btn.clicked.connect(self._on_report_weather)
+        wx_hdr.addWidget(self.wx_report_btn)
+        lay.addLayout(wx_hdr)
+
+        wx_city_row = QHBoxLayout()
+        wx_city_row.setSpacing(6)
+        self.wx_city_combo = CityComboBox()
+        self.wx_city_combo.setObjectName("CityCombo")
+        self.wx_city_combo.setEditable(True)
+        self.wx_city_combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self.wx_city_combo.setMaxVisibleItems(10)
+        self.wx_city_combo.addItem("", "")
+        for cname in POPULAR_CITIES_ZH:
+            self.wx_city_combo.addItem(cname, cname)
+        self.wx_city_combo.activated.connect(self._on_pick_weather_city)
+        self.wx_city_combo.lineEdit().returnPressed.connect(self._on_apply_weather_city)
+        wx_city_row.addWidget(self.wx_city_combo, 1)
+        self.wx_city_btn = QPushButton("")
+        self.wx_city_btn.setObjectName("ActionBtn")
+        self.wx_city_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.wx_city_btn.clicked.connect(self._on_apply_weather_city)
+        wx_city_row.addWidget(self.wx_city_btn)
+        lay.addLayout(wx_city_row)
+
+        wx_grid = QGridLayout()
+        wx_grid.setSpacing(5)
+        for idx, wmode in enumerate(WEATHER_MODES):
+            btn = QPushButton("")
+            btn.setObjectName("Chip")
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.clicked.connect(lambda checked=False, m=wmode: self._on_set_weather_mode(m))
+            self._weather_chips[wmode] = btn
+            wx_grid.addWidget(btn, idx // 4, idx % 4)
+        lay.addLayout(wx_grid)
+
         lay.addStretch(1)
         return page
 
@@ -568,6 +736,32 @@ class OrbitSettingsPanel(QWidget):
             self._finish_chips[key] = btn
             f_row.addWidget(btn)
         lay.addLayout(f_row)
+
+        # Hat Wardrobe (3x4 symmetrical grid with live rendered hat mini-icons + random button)
+        self.hat_sec_label = QLabel("")
+        self.hat_sec_label.setObjectName("Section")
+        lay.addWidget(self.hat_sec_label)
+
+        hat_grid = QGridLayout()
+        hat_grid.setSpacing(5)
+        for idx, hkey in enumerate(HAT_ORDER):
+            btn = QPushButton("")
+            btn.setObjectName("HatChip")
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.setIcon(build_hat_icon(hkey, 18))
+            btn.setIconSize(QSize(18, 18))
+            btn.clicked.connect(lambda checked=False, k=hkey: self._on_set_hat(k))
+            self._hat_chips[hkey] = btn
+            hat_grid.addWidget(btn, idx // 3, idx % 3)
+
+        self.hat_random_btn = QPushButton("")
+        self.hat_random_btn.setObjectName("ActionBtn")
+        self.hat_random_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.hat_random_btn.clicked.connect(self._on_random_hat)
+        rand_idx = len(HAT_ORDER)
+        rem_cols = 3 - (rand_idx % 3)
+        hat_grid.addWidget(self.hat_random_btn, rand_idx // 3, rand_idx % 3, 1, rem_cols)
+        lay.addLayout(hat_grid)
 
         # Size
         sz_row = QHBoxLayout()
@@ -626,8 +820,13 @@ class OrbitSettingsPanel(QWidget):
     def switch_tab(self, idx: int) -> None:
         self._active_tab = 1 if idx == 1 else 0
         self.stack.setCurrentIndex(self._active_tab)
+        for i in range(self.stack.count()):
+            w = self.stack.widget(i)
+            pol = QSizePolicy.Policy.Preferred if i == self._active_tab else QSizePolicy.Policy.Ignored
+            w.setSizePolicy(QSizePolicy.Policy.Expanding, pol)
         self._set_active(self.tab_life_btn, self._active_tab == 0)
         self._set_active(self.tab_topics_btn, self._active_tab == 1)
+        self.stack.updateGeometry()
         self.adjustSize()
 
     def _divider(self) -> QFrame:
@@ -685,6 +884,8 @@ class OrbitSettingsPanel(QWidget):
             btn.clicked.connect(lambda checked=False, t=topic: self._on_remove_topic(t))
             self.topics_flow.addWidget(btn)
 
+        h = self.topics_flow.heightForWidth(318)
+        self.topics_container.setFixedHeight(max(26, h))
         self.topics_container.updateGeometry()
         self.adjustSize()
 
@@ -700,14 +901,30 @@ class OrbitSettingsPanel(QWidget):
         self.water_sec_label.setText(tr(lang, "sec_water"))
         self.stand_sec_label.setText(tr(lang, "sec_stand"))
         self.pers_sec_label.setText(tr(lang, "sec_personality"))
+        self.wx_sec_label.setText(tr(lang, "sec_weather"))
         self.topics_sec_label.setText(tr(lang, "sec_topics"))
         self.finish_sec_label.setText(tr(lang, "sec_finish"))
+        self.hat_sec_label.setText(tr(lang, "sec_hat"))
         self.size_sec_label.setText(tr(lang, "sec_size"))
         self.lang_sec_label.setText(tr(lang, "sec_lang"))
 
         self.water_test_btn.setText(tr(lang, "btn_preview"))
         self.stand_test_btn.setText(tr(lang, "btn_preview"))
         self.talk_btn.setText(tr(lang, "btn_talk"))
+        self.wx_toggle_btn.setText(tr(lang, "state_on") if pet.weather.enabled else tr(lang, "state_off"))
+        self._set_active(self.wx_toggle_btn, pet.weather.enabled)
+        self.wx_report_btn.setText(tr(lang, "wx_btn_report"))
+        self.wx_city_btn.setText(tr(lang, "wx_btn_update"))
+        self.wx_city_combo.setItemText(0, tr(lang, "wx_city_auto_opt"))
+        le = self.wx_city_combo.lineEdit()
+        le.setPlaceholderText(tr(lang, "wx_city_placeholder"))
+        if not le.hasFocus() and not self.wx_city_combo.view().isVisible():
+            self.wx_city_combo.blockSignals(True)
+            le.setText(pet.weather.city)
+            self.wx_city_combo.blockSignals(False)
+        for wmode, btn in self._weather_chips.items():
+            btn.setText(tr(lang, f"wx_{wmode}"))
+            self._set_active(btn, pet.weather.enabled and pet.weather.mode == wmode)
         self.add_topic_btn.setText(tr(lang, "btn_add"))
         self.topic_input.setPlaceholderText(tr(lang, "topic_placeholder"))
 
@@ -764,6 +981,11 @@ class OrbitSettingsPanel(QWidget):
             btn.setText(tr(lang, f"finish_{key}"))
             self._set_active(btn, self.host.finish_key == key)
 
+        for hkey, btn in self._hat_chips.items():
+            btn.setText(tr(lang, f"hat_{hkey}"))
+            self._set_active(btn, self.host.hat_key == hkey)
+        self.hat_random_btn.setText(f"✦ {tr(lang, 'hat_random')}")
+
         size_keys = {0.8: "size_s", 1.0: "size_m", 1.25: "size_l"}
         for scl, btn in self._scale_chips.items():
             btn.setText(tr(lang, size_keys[scl]))
@@ -802,6 +1024,9 @@ class OrbitSettingsPanel(QWidget):
             rem_s = max(1, int(math.ceil((pet.stand_interval_min * 60.0 - pet.stand_elapsed) / 60.0)))
             parts.append(tr(lang, "countdown_stand", m=rem_s))
         self.countdown_label.setText(" · ".join(parts) if parts else tr(lang, "countdown_off"))
+        self.wx_status_label.setText(
+            pet.weather.status_summary(lang, lambda c: tr(lang, f"wx_cond_{c}"))
+        )
 
     def open_beside_pet(self, tab: int | None = None) -> None:
         if tab is not None:
@@ -947,6 +1172,34 @@ class OrbitSettingsPanel(QWidget):
         self.host.pet.speak_spontaneous()
         self.sync_from_host()
 
+    def _on_toggle_weather(self) -> None:
+        self.host._toggle_weather(not self.host.pet.weather.enabled)
+        self.sync_from_host()
+
+    def _on_set_weather_mode(self, mode: str) -> None:
+        self.host._select_weather_mode(mode)
+        self.sync_from_host()
+
+    def _on_pick_weather_city(self, idx: int) -> None:
+        city_val = str(self.wx_city_combo.itemData(idx) or "")
+        self.wx_city_combo.lineEdit().setText(city_val)
+        self.host._set_weather_city(city_val)
+        self.wx_city_combo.clearFocus()
+        self.sync_from_host()
+
+    def _on_apply_weather_city(self) -> None:
+        raw = self.wx_city_combo.currentText().strip()
+        if raw == tr(self.host.pet.lang, "wx_city_auto_opt"):
+            raw = ""
+        self.host._set_weather_city(raw)
+        self.wx_city_combo.clearFocus()
+        self.sync_from_host()
+
+    def _on_report_weather(self) -> None:
+        self.host.dock_open = False
+        self.host._announce_weather()
+        self.sync_from_host()
+
     def _on_add_topic(self) -> None:
         raw = self.topic_input.text().strip()
         if not raw:
@@ -965,6 +1218,14 @@ class OrbitSettingsPanel(QWidget):
 
     def _on_set_finish(self, key: str) -> None:
         self.host._select_finish(key)
+        self.sync_from_host()
+
+    def _on_set_hat(self, key: str) -> None:
+        self.host._select_hat(key)
+        self.sync_from_host()
+
+    def _on_random_hat(self) -> None:
+        self.host._select_random_hat()
         self.sync_from_host()
 
     def _on_set_scale(self, scl: float) -> None:

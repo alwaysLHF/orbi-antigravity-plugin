@@ -5,6 +5,7 @@ from __future__ import annotations
 import ctypes
 import json
 import math
+import random
 import sys
 import time
 import webbrowser
@@ -26,13 +27,15 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
 
 from autostart import SingleInstanceLock, is_windows_startup_enabled, set_windows_startup
+from hats import HAT_ORDER, HATS, build_hat_icon, hat_top_clearance
 from i18n import SUPPORTED_LANG_MODES, resolve_language, tr
 from persona import PERSONALITY_ORDER
 from physics import PetPhysics, ScreenBounds
-from renderer import OrbitRenderer
+from renderer import POD_CY_RATIO, OrbitRenderer
 from settings_panel import OrbitSettingsPanel
 from themes import FINISH_ORDER, FINISHES, GravityMode, ShellFinish
 from topics import topic_display_name
+from weather import WEATHER_MODES
 
 
 MENU_STYLESHEET = """
@@ -117,11 +120,12 @@ def _win32_has_visible_window_above(widget: QWidget, ignore_hwnds: set[int] | No
     return False
 
 
-def build_tray_icon(finish: ShellFinish) -> QIcon:
+def build_tray_icon(finish: ShellFinish, hat_key: str = "none") -> QIcon:
     img = QImage(64, 64, QImage.Format.Format_ARGB32_Premultiplied)
     img.fill(Qt.GlobalColor.transparent)
     mini_pet = PetPhysics(32.0, 32.0)
-    mini_pet.scale = 0.56
+    mini_pet.hat_key = hat_key if hat_key in HATS else "none"
+    mini_pet.scale = 0.44 if mini_pet.hat_key != "none" else 0.56
     mini_pet.mood = "idle"
     mini_pet.bubble_timer = 0.0
     painter = QPainter(img)
@@ -133,12 +137,13 @@ def build_tray_icon(finish: ShellFinish) -> QIcon:
 class OrbitCompanionWindow(QWidget):
     """Frameless translucent always-on-top Orbit Companion window."""
 
-    CANVAS_W = 356
-    CANVAS_H = 316
+    CANVAS_W = 372
+    CANVAS_H = 404
 
     def __init__(self) -> None:
         super().__init__()
         self.finish_key: str = "titanium"
+        self.hat_key: str = "none"
         self.lang_mode: str = "auto"
         self.always_on_top: bool = True
         self.auto_launch: bool = False
@@ -166,6 +171,7 @@ class OrbitCompanionWindow(QWidget):
         self._load_settings()
         self.pet.lang = resolve_language(self.lang_mode)
         self.pet.topics.refresh_due_async(self.pet.lang)
+        self.pet.weather.refresh_due_async()
         self.pet.show_bubble(self.pet.life.welcome_line(self.pet.lang), duration=4.2)
         self.pet.pulse_wave(max_radius=82.0, duration=0.6)
         self.renderer = OrbitRenderer()
@@ -176,6 +182,8 @@ class OrbitCompanionWindow(QWidget):
         self.dock_idle_timer: float = 0.0
         self.hovered_btn: str | None = None
         self.bubble_hovered: bool = False
+        self._seen_weather_version: int = self.pet.weather.state_version
+        self._notify_next_weather: bool = False
 
         # Click vs drag tracking
         self._press_global: QPointF | None = None
@@ -237,6 +245,10 @@ class OrbitCompanionWindow(QWidget):
             return
         if data.get("finish_key") in FINISHES:
             self.finish_key = data["finish_key"]
+        if data.get("hat_key") in HATS:
+            self.hat_key = data["hat_key"]
+            self.pet.hat_key = self.hat_key
+            self.pet.hat_clearance = hat_top_clearance(self.hat_key)
         if isinstance(data.get("scale"), (int, float)):
             self.pet.scale = max(0.75, min(1.35, float(data["scale"])))
         if isinstance(data.get("agy_sync_enabled"), bool):
@@ -269,10 +281,24 @@ class OrbitCompanionWindow(QWidget):
             self.pet.topics.set_topics(data["topics"])
         if isinstance(data.get("online_news_enabled"), bool):
             self.pet.topics.online_news_enabled = data["online_news_enabled"]
+        if isinstance(data.get("weather_enabled"), bool):
+            self.pet.weather.enabled = data["weather_enabled"]
+        raw_wmode = data.get("weather_mode")
+        if raw_wmode == "off":
+            self.pet.weather.enabled = False
+            self.pet.weather.mode = "auto"
+        elif raw_wmode in WEATHER_MODES:
+            self.pet.weather.mode = raw_wmode
+        if isinstance(data.get("weather_city"), str):
+            self.pet.weather.city = data["weather_city"].strip()
 
     def _save_settings(self) -> None:
         data = {
             "finish_key": self.finish_key,
+            "hat_key": self.hat_key,
+            "weather_enabled": self.pet.weather.enabled,
+            "weather_mode": self.pet.weather.mode,
+            "weather_city": self.pet.weather.city,
             "language": self.lang_mode,
             "personality": self.pet.life.personality,
             "chatter_enabled": self.pet.life.chatter_enabled,
@@ -301,7 +327,8 @@ class OrbitCompanionWindow(QWidget):
             self._last_settings_mtime = mtime
             self._load_settings()
             self.pet.lang = resolve_language(self.lang_mode)
-            self.tray.setIcon(build_tray_icon(self.finish))
+            self.pet.weather.refresh_due_async(force=False)
+            self.tray.setIcon(build_tray_icon(self.finish, self.hat_key))
             self.tray.setToolTip(tr(self.pet.lang, "tray_tooltip"))
             self.tray.setContextMenu(self._build_tray_menu())
             if self.settings_panel.isVisible():
@@ -323,7 +350,7 @@ class OrbitCompanionWindow(QWidget):
 
     def _setup_tray(self) -> None:
         self.tray = QSystemTrayIcon(self)
-        self.tray.setIcon(build_tray_icon(self.finish))
+        self.tray.setIcon(build_tray_icon(self.finish, self.hat_key))
         self.tray.setToolTip(tr(self.pet.lang, "tray_tooltip"))
         self.tray.activated.connect(self._on_tray_activated)
         self.tray.setContextMenu(self._build_tray_menu())
@@ -349,7 +376,7 @@ class OrbitCompanionWindow(QWidget):
 
     def _sync_window_position(self) -> None:
         wx = int(round(self.pet.x - self.CANVAS_W * 0.5))
-        wy = int(round(self.pet.y - self.CANVAS_H * 0.48))
+        wy = int(round(self.pet.y - self.CANVAS_H * POD_CY_RATIO))
         self.move(wx, wy)
 
     def _poll_agy_status(self, initial: bool = False) -> None:
@@ -387,6 +414,9 @@ class OrbitCompanionWindow(QWidget):
     def _enforce_topmost(self) -> None:
         if not self.always_on_top or not self.isVisible():
             return
+        # Never push our windows above an active dropdown / context menu popup!
+        if QApplication.activePopupWidget() is not None or self.settings_panel.wx_city_combo.view().isVisible():
+            return
         panel_vis = self.settings_panel.isVisible()
         panel_hwnd = int(self.settings_panel.winId()) if panel_vis else 0
         pet_hwnd = int(self.winId())
@@ -421,6 +451,20 @@ class OrbitCompanionWindow(QWidget):
         cursor = QCursor.pos()
         bounds = self._active_screen_bounds()
         self.pet.step(dt, bounds, float(cursor.x()), float(cursor.y()), dock_open=self.dock_open)
+
+        # React immediately when an async weather fetch finishes (updates panel + toast!)
+        cur_wx_ver = self.pet.weather.state_version
+        if cur_wx_ver != self._seen_weather_version:
+            self._seen_weather_version = cur_wx_ver
+            if self.settings_panel.isVisible():
+                self.settings_panel.sync_from_host()
+            if self._notify_next_weather:
+                self._notify_next_weather = False
+                summary = self.pet.weather.status_summary(
+                    self.pet.lang, lambda c: tr(self.pet.lang, f"wx_cond_{c}")
+                )
+                self.pet.show_bubble(summary, 3.2)
+
         self._sync_window_position()
         self.update()
 
@@ -448,8 +492,14 @@ class OrbitCompanionWindow(QWidget):
 
     def _hit_pod(self, local_pos: QPointF) -> bool:
         cx = self.CANVAS_W * 0.5
-        cy = self.CANVAS_H * 0.48
-        return math.hypot(local_pos.x() - cx, local_pos.y() - cy) <= (self.pet.radius + 8.0)
+        cy = self.CANVAS_H * POD_CY_RATIO
+        if math.hypot(local_pos.x() - cx, local_pos.y() - cy) <= (self.pet.radius + 8.0):
+            return True
+        if self.hat_key != "none":
+            hat_h = hat_top_clearance(self.hat_key) * self.pet.scale
+            if abs(local_pos.x() - cx) <= self.pet.radius * 1.15 and (cy - self.pet.radius - hat_h) <= local_pos.y() <= cy:
+                return True
+        return False
 
     def enterEvent(self, event) -> None:  # noqa: N802
         self.pet.hovered = True
@@ -475,6 +525,17 @@ class OrbitCompanionWindow(QWidget):
                     webbrowser.open(url)
                     self.pet.set_mood("happy", 1.8)
                     self.pet.pulse_wave(max_radius=74.0, duration=0.45)
+                event.accept()
+                return
+
+            if (
+                self.pet.bubble_timer > 0.35
+                and not self.pet.bubble_url
+                and self.pet.active_reminder is None
+                and self.renderer.last_bubble_rect.contains(local_pos)
+            ):
+                # Clicking a plain long-staying speech bubble gently fades it out early
+                self.pet.bubble_timer = 0.35
                 event.accept()
                 return
 
@@ -576,17 +637,9 @@ class OrbitCompanionWindow(QWidget):
         elif key == "normal_g":
             self._select_gravity(GravityMode.NORMAL_G)
             self.dock_open = False
-        elif key == "sync":
-            self._toggle_agy_sync(not self.pet.agy_sync_enabled)
-        elif key == "health":
+        elif key == "settings":
             self.dock_open = False
             self.toggle_settings_panel()
-        elif key == "orbit":
-            self._toggle_orbit(not self.pet.orbit_cursor)
-            self.dock_open = False
-        elif key == "finish":
-            idx = (FINISH_ORDER.index(self.finish_key) + 1) % len(FINISH_ORDER)
-            self._select_finish(FINISH_ORDER[idx])
         elif key == "launch":
             self.dock_open = False
             self.pet.random_launch()
@@ -659,6 +712,36 @@ class OrbitCompanionWindow(QWidget):
             f_act.triggered.connect(lambda checked=False, k=key: self._select_finish(k))
             finish_group.addAction(f_act)
             finish_menu.addAction(f_act)
+
+        hat_menu = menu.addMenu(tr(lang, "tray_hat"))
+        hat_menu.setStyleSheet(MENU_STYLESHEET)
+        hat_group = QActionGroup(hat_menu)
+        hat_group.setExclusive(True)
+        for hkey in HAT_ORDER:
+            h_act = QAction(build_hat_icon(hkey, 18), tr(lang, f"hat_{hkey}"), hat_menu)
+            h_act.setCheckable(True)
+            h_act.setChecked(self.hat_key == hkey)
+            h_act.triggered.connect(lambda checked=False, k=hkey: self._select_hat(k))
+            hat_group.addAction(h_act)
+            hat_menu.addAction(h_act)
+
+        wx_menu = menu.addMenu(tr(lang, "tray_weather"))
+        wx_menu.setStyleSheet(MENU_STYLESHEET)
+        wx_toggle_act = QAction(tr(lang, "tray_weather_toggle"), wx_menu)
+        wx_toggle_act.setCheckable(True)
+        wx_toggle_act.setChecked(self.pet.weather.enabled)
+        wx_toggle_act.triggered.connect(self._toggle_weather)
+        wx_menu.addAction(wx_toggle_act)
+        wx_menu.addSeparator()
+        wx_group = QActionGroup(wx_menu)
+        wx_group.setExclusive(True)
+        for wmode in WEATHER_MODES:
+            w_act = QAction(tr(lang, f"wx_{wmode}"), wx_menu)
+            w_act.setCheckable(True)
+            w_act.setChecked(self.pet.weather.enabled and self.pet.weather.mode == wmode)
+            w_act.triggered.connect(lambda checked=False, m=wmode: self._select_weather_mode(m))
+            wx_group.addAction(w_act)
+            wx_menu.addAction(w_act)
 
         lang_menu = menu.addMenu(tr(lang, "tray_lang"))
         lang_menu.setStyleSheet(MENU_STYLESHEET)
@@ -776,12 +859,89 @@ class OrbitCompanionWindow(QWidget):
     def _select_finish(self, key: str) -> None:
         self.finish_key = key
         self._save_settings()
-        self.tray.setIcon(build_tray_icon(self.finish))
+        self.tray.setIcon(build_tray_icon(self.finish, self.hat_key))
         self.pet.pulse_wave(max_radius=76.0, duration=0.48)
         self.pet.set_mood("wink", 1.6)
         fname = tr(self.pet.lang, f"finish_{key}")
         self.pet.show_bubble(tr(self.pet.lang, "finish_switched", name=fname), 2.0)
         self.tray.setContextMenu(self._build_tray_menu())
+
+    def _select_hat(self, key: str) -> None:
+        if key not in HATS:
+            key = "none"
+        self.hat_key = key
+        self.pet.hat_key = key
+        self.pet.hat_clearance = hat_top_clearance(key)
+        self._save_settings()
+        self.tray.setIcon(build_tray_icon(self.finish, self.hat_key))
+        self.pet.pulse_wave(max_radius=78.0, duration=0.50)
+        self.pet.sx, self.pet.sy = 1.07, 0.94
+        if key == "none":
+            self.pet.set_mood("happy", 1.8)
+            self.pet.show_bubble(tr(self.pet.lang, "hat_removed"), 2.0)
+        else:
+            self.pet.set_mood(random.choice(["starry", "happy", "wink"]), 2.2)
+            self.pet.emit_burst(8, speed_min=45, speed_max=130, accent=True)
+            hname = tr(self.pet.lang, f"hat_{key}")
+            self.pet.show_bubble(tr(self.pet.lang, "hat_switched", name=hname), 2.2)
+        self.tray.setContextMenu(self._build_tray_menu())
+
+    def _select_random_hat(self) -> None:
+        choices = [k for k in HAT_ORDER if k != "none" and k != self.hat_key]
+        if choices:
+            self._select_hat(random.choice(choices))
+
+    def _toggle_weather(self, checked: bool) -> None:
+        self.pet.weather.enabled = checked
+        if checked and self.pet.weather.mode == "auto":
+            self.pet.weather.refresh_due_async(force=False)
+        self._save_settings()
+        self.pet.pulse_wave(max_radius=74.0, duration=0.45)
+        self.pet.show_bubble(tr(self.pet.lang, "wx_on_toast" if checked else "wx_off_toast"), 2.2)
+        self.tray.setContextMenu(self._build_tray_menu())
+
+    def _select_weather_mode(self, mode: str) -> None:
+        if mode == "off":
+            self._toggle_weather(False)
+            return
+        if mode not in WEATHER_MODES:
+            mode = "auto"
+        self.pet.weather.enabled = True
+        self.pet.weather.mode = mode
+        if mode == "auto":
+            self.pet.weather.refresh_due_async(force=True)
+        self._save_settings()
+        self.pet.pulse_wave(max_radius=76.0, duration=0.48)
+        line = self.pet.weather.announce_line(self.pet.life.personality, self.pet.lang)
+        self.pet.set_mood("starry" if mode in ("snow", "sunny") else "curious", 2.4)
+        self.pet.show_bubble(line, 4.8)
+        self.tray.setContextMenu(self._build_tray_menu())
+
+    def _set_weather_city(self, raw_city: str) -> None:
+        from weather import _normalize_city_name
+
+        city = _normalize_city_name(raw_city)
+        self.pet.weather.city = city
+        self.pet.weather.enabled = True
+        self.pet.weather.mode = "auto"
+        self._notify_next_weather = True
+        self.pet.weather.refresh_due_async(force=True)
+        self._save_settings()
+        self.pet.pulse_wave(max_radius=72.0, duration=0.45)
+        if city:
+            self.pet.show_bubble(tr(self.pet.lang, "wx_city_updated", city=city), 2.8)
+        else:
+            self.pet.show_bubble(tr(self.pet.lang, "wx_city_auto"), 2.6)
+        self.tray.setContextMenu(self._build_tray_menu())
+
+    def _announce_weather(self) -> None:
+        if self.pet.weather.mode == "auto":
+            self.pet.weather.refresh_due_async(force=False)
+        line = self.pet.weather.announce_line(self.pet.life.personality, self.pet.lang)
+        self.pet.wake_up()
+        self.pet.set_mood("happy", 2.6)
+        self.pet.pulse_wave(max_radius=76.0, duration=0.48)
+        self.pet.show_bubble(line, 90.0)
 
     def _select_personality(self, key: str) -> None:
         self.pet.life.set_personality(key)
@@ -929,12 +1089,63 @@ def render_preview_sheet(out_path: Path) -> None:
     img.save(str(out_path))
 
 
+def render_hats_preview_sheet(out_path: Path) -> None:
+    """Renders a full showcase grid of all 10 wearable hats on Orbit Companion."""
+    hats = [k for k in HAT_ORDER if k != "none"]
+    cols = 5
+    rows = (len(hats) + cols - 1) // cols
+    cell_w, cell_h = 220, 240
+    W, H = cols * cell_w, rows * cell_h + 36
+    img = QImage(W, H, QImage.Format.Format_ARGB32_Premultiplied)
+    img.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(img)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+
+    bg = QLinearGradient(0, 0, W, H)
+    bg.setColorAt(0.0, QColor("#181E2B"))
+    bg.setColorAt(1.0, QColor("#0E121A"))
+    painter.fillRect(0, 0, W, H, bg)
+
+    renderer = OrbitRenderer()
+    finishes = ["obsidian", "titanium", "glacier", "pearl"]
+    moods = ["happy", "starry", "wink", "idle", "curious"]
+
+    for idx, hkey in enumerate(hats):
+        r = idx // cols
+        c = idx % cols
+        ox = c * cell_w
+        oy = 14 + r * cell_h
+
+        pet = PetPhysics(cell_w * 0.5, cell_h * 0.5)
+        pet.hat_key = hkey
+        pet.hat_clearance = hat_top_clearance(hkey)
+        pet.mood = moods[idx % len(moods)]
+        pet.turn_x = (-0.18 if idx % 2 == 0 else 0.16)
+        pet.turn_y = -0.05
+        pet.hover_glow = 0.65
+        pet.show_bubble(tr("zh", f"hat_{hkey}"), 10.0, instant=True)
+        pet.bubble_timer = 5.0
+
+        painter.save()
+        painter.translate(ox, oy)
+        renderer.render(painter, cell_w, cell_h, pet, FINISHES[finishes[idx % len(finishes)]], dock_progress=0.0)
+        painter.restore()
+
+    painter.end()
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    img.save(str(out_path))
+
+
 def main() -> int:
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
 
     if len(sys.argv) >= 3 and sys.argv[1] == "--preview":
         render_preview_sheet(Path(sys.argv[2]))
+        return 0
+
+    if len(sys.argv) >= 3 and sys.argv[1] == "--preview-hats":
+        render_hats_preview_sheet(Path(sys.argv[2]))
         return 0
 
     if len(sys.argv) >= 3 and sys.argv[1] in ("--preview-panel", "--preview-panel-en", "--preview-panel-tab2"):

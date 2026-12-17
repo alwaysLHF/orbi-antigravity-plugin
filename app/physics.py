@@ -14,6 +14,7 @@ from i18n import resolve_language, tr
 from persona import LifeEngine
 from themes import GravityMode
 from topics import TopicEngine
+from weather import WeatherEngine, WeatherFX
 
 
 @dataclass
@@ -63,10 +64,14 @@ class PetPhysics:
         self.lang: str = resolve_language("auto")
         self.life = LifeEngine(data_dir=data_dir)
         self.topics = TopicEngine(data_dir=data_dir)
+        self.weather = WeatherEngine(data_dir=data_dir)
+        self.weather_fx = WeatherFX()
         self.gravity_mode: GravityMode = GravityMode.ZERO_G
         self.edge_cling: bool = True
         self.orbit_cursor: bool = False
         self.scale: float = 1.0
+        self.hat_key: str = "none"
+        self.hat_clearance: float = 0.0
 
         # Weighted hardware recoil spring
         self.sx: float = 1.0
@@ -211,7 +216,8 @@ class PetPhysics:
         if item.mood != "idle":
             self.set_mood(item.mood, 3.4)
         self.pulse_wave(max_radius=70.0, duration=0.45)
-        self.show_bubble(item.text, duration=5.5 if item.url else 4.6, url=item.url)
+        # Keep spoken topic / news bubbles visible for 1.5–2 minutes so the user won't miss them
+        self.show_bubble(item.text, duration=120.0 if item.url else 90.0, url=item.url)
 
     def set_mood(self, mood: str, duration: float = 1.8) -> None:
         self.mood = mood
@@ -591,7 +597,7 @@ class PetPhysics:
             item = self.topics.pick_thought(self.life.personality, self.lang, lambda: thought)
             if item.mood != "idle":
                 self.set_mood(item.mood, 3.8)
-            self.show_bubble(item.text, duration=6.0 if item.url else 4.8, url=item.url)
+            self.show_bubble(item.text, duration=120.0 if item.url else 90.0, url=item.url)
 
         if self.bubble_timer > 0:
             self.bubble_timer = max(0.0, self.bubble_timer - dt)
@@ -680,6 +686,15 @@ class PetPhysics:
             self.tilt += (target_tilt - self.tilt) * min(1.0, dt * 8.0)
 
         self._step_particles(dt)
+        self.weather_fx.step(
+            dt,
+            self.weather.effective_condition(),
+            self.scale,
+            self.hat_clearance,
+            is_night=self.weather.is_night(),
+        )
+        if int((self.time_elapsed - dt) / 60.0) != int(self.time_elapsed / 60.0):
+            self.weather.refresh_due_async()
 
         alive_waves: list[WaveRing] = []
         for w in self.waves:
@@ -692,9 +707,10 @@ class PetPhysics:
 
     def _clamp_bounds_soft(self, bounds: ScreenBounds) -> None:
         r = self.radius
+        hat_top = self.hat_clearance * 0.75 * self.scale
         self.x = max(bounds.left + r + 10.0, min(bounds.right - r - 10.0, self.x))
-        self.y = max(bounds.top + r + 10.0, min(bounds.bottom - r - 10.0, self.y))
-        self.near_top_edge = (self.y - bounds.top) < 125.0 * self.scale
+        self.y = max(bounds.top + r + hat_top + 10.0, min(bounds.bottom - r - 10.0, self.y))
+        self.near_top_edge = (self.y - bounds.top) < (125.0 + self.hat_clearance) * self.scale
         self.near_bottom_edge = (bounds.bottom - self.y) < 125.0 * self.scale
 
     def _step_motion(
@@ -705,9 +721,10 @@ class PetPhysics:
         cursor_y: float,
     ) -> None:
         r = self.radius
+        hat_top = self.hat_clearance * 0.75 * self.scale
         min_x = bounds.left + r + 10.0
         max_x = bounds.right - r - 10.0
-        min_y = bounds.top + r + 10.0
+        min_y = bounds.top + r + hat_top + 10.0
         max_y = bounds.bottom - r - 10.0
 
         if self.orbit_cursor:
@@ -804,7 +821,7 @@ class PetPhysics:
             self.y = max_y
             self._handle_edge_hit("bottom", abs(self.vy), restitution)
 
-        self.near_top_edge = (self.y - bounds.top) < 125.0 * self.scale
+        self.near_top_edge = (self.y - bounds.top) < (125.0 + self.hat_clearance) * self.scale
         self.near_bottom_edge = (bounds.bottom - self.y) < 125.0 * self.scale
 
     def _handle_edge_hit(self, edge: str, impact: float, restitution: float) -> None:

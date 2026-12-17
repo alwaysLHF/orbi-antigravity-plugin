@@ -3,8 +3,8 @@ name: orbit-companion
 description: >-
   Launch, stop, and configure Orbi (Orbit Companion), the floating anti-gravity
   desktop companion — including live Antigravity status sync, hydration/stand-up
-  reminder intervals, personality, custom topics, language, shell finish, size,
-  and auto-start behavior.
+  reminder intervals, personality, custom topics, language, shell finish, wearable
+  hats, live weather VFX, size, and auto-start behavior.
 ---
 
 # Orbi (Orbit Companion) Control Skill
@@ -44,6 +44,10 @@ restart:
 ```json
 {
   "finish_key": "titanium",
+  "hat_key": "none",
+  "weather_enabled": true,
+  "weather_mode": "auto",
+  "weather_city": "",
   "language": "auto",
   "personality": "warm",
   "chatter_enabled": true,
@@ -64,6 +68,10 @@ restart:
 
 Valid values:
 - `finish_key`: `"titanium"` (钛空银), `"obsidian"` (曜石黑), `"glacier"` (晴空蓝), `"pearl"` (陶瓷白)
+- `hat_key`: `"none"` (不戴帽), `"wizard"` (魔法帽), `"caishen"` (财神帽), `"watermelon"` (西瓜帽), `"lion"` (醒狮帽), `"bunny"` (兔耳帽), `"afro"` (爆炸头), `"pineapple"` (菠萝帽), `"sprout_chick"` (蒜鸟帽), `"crown"` (小皇冠), `"beret"` (画家帽), `"cockroach"` (小强套), `"cowboy"` (牛仔帽), `"beanie"` (毛线帽), `"doom"` (毁灭博士), `"christmas"` (圣诞帽)
+- `weather_enabled`: boolean (`true` / `false`)
+- `weather_mode`: `"auto"` (实时自动), `"sunny"` (晴天), `"cloudy"` (多云), `"rain"` (下雨), `"thunder"` (雷雨), `"snow"` (下雪), `"wind"` (大风), `"fog"` (雾天), `"off"` (关闭)
+- `weather_city`: string (empty `""` for auto IP geolocation, or any city name like `"北京"`, `"南京"`, `"Tokyo"`)
 - `language`: `"auto"` (follow OS locale), `"zh"` (Chinese), `"en"` (English)
 - `personality`: `"warm"` (温柔治愈), `"witty"` (傲娇毒舌), `"energetic"` (元气满满)
 - `chatter_interval_min`: integer `1`–`180` (minutes)

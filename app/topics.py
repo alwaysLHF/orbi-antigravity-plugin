@@ -237,8 +237,10 @@ def _build_rss_urls(topic: str, lang: str) -> list[str]:
         return [
             "https://www.ithome.com/rss/",
             "https://www.chinanews.com.cn/rss/scroll-news.xml",
-            "https://sspai.com/feed",
+            "https://www.chinanews.com.cn/rss/finance.xml",
             "https://36kr.com/feed",
+            "https://www.ifanr.com/feed",
+            "https://sspai.com/feed",
         ]
     return [
         f"https://hnrss.org/newest?q={q}",
@@ -249,9 +251,85 @@ def _build_rss_urls(topic: str, lang: str) -> list[str]:
 
 def _sanitize_xml(raw: bytes) -> bytes:
     text = raw.decode("utf-8", errors="replace")
-    # Escape stray ampersands common in Chinese RSS feeds (e.g. 36kr)
+    # Strip illegal XML 1.0 control characters and escape stray ampersands common in Chinese RSS feeds
+    text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", text)
     text = re.sub(r"&(?!amp;|lt;|gt;|quot;|apos;|#\d+;|#x[0-9a-fA-F]+;)", "&amp;", text)
     return text.encode("utf-8")
+
+
+def _strip_cdata(text: str) -> str:
+    txt = (text or "").strip()
+    if txt.startswith("<![CDATA[") and txt.endswith("]]>"):
+        txt = txt[9:-3]
+    return html.unescape(txt).strip()
+
+
+def _extract_entries_fallback(xml_text: str) -> list[tuple[str, str, str]]:
+    """Resilient regex extractor used only when a feed has malformed XML tags (e.g. 36kr)."""
+    entries: list[tuple[str, str, str]] = []
+    blocks = re.findall(r"<(?:item|entry)\b[^>]*>(.*?)</(?:item|entry)>", xml_text, flags=re.DOTALL | re.IGNORECASE)
+    for block in blocks:
+        m_title = re.search(r"<title\b[^>]*>(.*?)</title>", block, flags=re.DOTALL | re.IGNORECASE)
+        m_desc = re.search(r"<(?:description|summary)\b[^>]*>(.*?)</(?:description|summary)>", block, flags=re.DOTALL | re.IGNORECASE)
+        m_link = re.search(r"<link\b[^>]*>(.*?)</link>", block, flags=re.DOTALL | re.IGNORECASE)
+        link = _strip_cdata(m_link.group(1)) if m_link else ""
+        if not link:
+            m_href = re.search(r'<link\b[^>]*href=["\']([^"\']+)["\']', block, flags=re.IGNORECASE)
+            link = (m_href.group(1).strip() if m_href else "")
+        title = _strip_cdata(m_title.group(1)) if m_title else ""
+        desc = _strip_cdata(m_desc.group(1)) if m_desc else ""
+        if title:
+            entries.append((title, desc, link))
+    return entries
+
+
+def _keyword_match_score(kw_lower: str, title: str, desc: str) -> int:
+    """Scores relevance of an RSS entry to a custom keyword (supports exact & Chinese compound phrases)."""
+    title_l = title.lower()
+    desc_l = desc[:320].lower()
+    haystack = f"{title_l} {desc_l}"
+
+    # 1. Explicit multi-token split (space / comma / slash)
+    tokens = [tok for tok in re.split(r"[\s,/、]+", kw_lower) if tok]
+    if not tokens:
+        return 1
+
+    score = 0
+    for tok in tokens:
+        if tok in title_l:
+            score += 12
+        elif tok in desc_l:
+            score += 7
+    if score > 0:
+        return score
+
+    # 2. Compound CJK phrase fallback (e.g. "新能源汽车" -> match meaningful 2-3 char segments like "新能源", "汽车")
+    cjk_runs = re.findall(r"[\u4e00-\u9fff]{4,}", kw_lower)
+    if not cjk_runs:
+        return 0
+
+    sub_terms: set[str] = set()
+    for run in cjk_runs:
+        n = len(run)
+        # Prioritize head/tail 2-char and 3-char semantic parts (e.g. 新能源 + 汽车, 人工 + 智能)
+        sub_terms.add(run[:2])
+        sub_terms.add(run[-2:])
+        if n >= 5:
+            sub_terms.add(run[:3])
+            sub_terms.add(run[-3:])
+        if n >= 6:
+            mid = n // 2
+            sub_terms.add(run[mid - 1 : mid + 1])
+
+    hit_terms = 0
+    for sub in sub_terms:
+        if sub in title_l:
+            score += 4
+            hit_terms += 1
+        elif sub in haystack:
+            score += 2
+            hit_terms += 1
+    return score if hit_terms >= 1 else 0
 
 
 def _fetch_rss_items(
@@ -261,7 +339,7 @@ def _fetch_rss_items(
     timeout: float = 4.2,
 ) -> list[dict[str, str]]:
     kw_lower = (keyword or "").strip().lower()
-    matched: list[dict[str, str]] = []
+    scored: list[tuple[int, dict[str, str]]] = []
     seen_titles: set[str] = set()
 
     for url in urls:
@@ -271,53 +349,66 @@ def _fetch_rss_items(
                 headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) OrbitCompanion/1.0"},
             )
             with urllib.request.urlopen(req, timeout=timeout) as resp:
-                raw = resp.read(262144)
-            root = ET.fromstring(_sanitize_xml(raw))
-            nodes = root.findall(".//item")
-            if not nodes:
-                nodes = root.findall(".//{http://www.w3.org/2005/Atom}entry")
+                raw = resp.read(655360)
+            sanitized = _sanitize_xml(raw)
+            entries: list[tuple[str, str, str]] = []
+            try:
+                root = ET.fromstring(sanitized)
+                nodes = root.findall(".//item")
+                if not nodes:
+                    nodes = root.findall(".//{http://www.w3.org/2005/Atom}entry")
+                for node in nodes:
+                    title = (
+                        node.findtext("title")
+                        or node.findtext("{http://www.w3.org/2005/Atom}title")
+                        or ""
+                    ).strip()
+                    desc = (
+                        node.findtext("description")
+                        or node.findtext("{http://www.w3.org/2005/Atom}summary")
+                        or ""
+                    ).strip()
+                    link = (
+                        node.findtext("link")
+                        or node.findtext("{http://www.w3.org/2005/Atom}link")
+                        or ""
+                    ).strip()
+                    if not link:
+                        link_el = node.find("{http://www.w3.org/2005/Atom}link")
+                        if link_el is not None:
+                            link = str(link_el.attrib.get("href") or "").strip()
+                    if title:
+                        entries.append((title, desc, link))
+            except ET.ParseError:
+                entries = _extract_entries_fallback(sanitized.decode("utf-8", errors="replace"))
 
-            for node in nodes:
-                title = (
-                    node.findtext("title")
-                    or node.findtext("{http://www.w3.org/2005/Atom}title")
-                    or ""
-                ).strip()
-                desc = (
-                    node.findtext("description")
-                    or node.findtext("{http://www.w3.org/2005/Atom}summary")
-                    or ""
-                ).strip()
-                link = (
-                    node.findtext("link")
-                    or node.findtext("{http://www.w3.org/2005/Atom}link")
-                    or ""
-                ).strip()
-                if not link:
-                    link_el = node.find("{http://www.w3.org/2005/Atom}link")
-                    if link_el is not None:
-                        link = str(link_el.attrib.get("href") or "").strip()
+            for title, desc, link in entries:
                 if not title or title in seen_titles:
                     continue
 
+                rel = 1
                 if kw_lower:
-                    haystack = f"{title} {desc[:240]}".lower()
-                    # Support simple space/slash multi-keyword matching
-                    tokens = [tok for tok in re.split(r"[\s,/、]+", kw_lower) if tok]
-                    if tokens and not any(tok in haystack for tok in tokens):
+                    rel = _keyword_match_score(kw_lower, title, desc)
+                    if rel <= 0:
                         continue
 
                 seen_titles.add(title)
-                matched.append({"title": title, "url": link})
-                if len(matched) >= max_items:
-                    return matched
+                scored.append((rel, {"title": title, "url": link}))
+                if not kw_lower and len(scored) >= max_items:
+                    return [item for _, item in scored[:max_items]]
 
             # For built-in aggregate feeds without keyword filter, one healthy feed is enough per topic
-            if not kw_lower and len(matched) >= 6:
-                return matched
+            if not kw_lower and len(scored) >= 6:
+                return [item for _, item in scored[:max_items]]
+            # Stop early if we already gathered plenty of strong exact matches
+            if kw_lower and sum(1 for s_val, _ in scored if s_val >= 7) >= max_items:
+                break
         except Exception:
             continue
-    return matched
+
+    if kw_lower and scored:
+        scored.sort(key=lambda pair: pair[0], reverse=True)
+    return [item for _, item in scored[:max_items]]
 
 
 class TopicEngine:
@@ -335,9 +426,14 @@ class TopicEngine:
         self._feed_cache: dict[str, dict] = {}
         self._fetching: set[str] = set()
         self._recent_bodies: deque[str] = deque(maxlen=24)
-        self._topic_cursor: int = 0
+        # Randomize starting topic offset on launch so spontaneous chatter doesn't always begin on 'life'
+        self._topic_cursor: int = random.randint(0, 999)
 
         self._load_cache()
+
+    @staticmethod
+    def _cache_key(topic: str, lang: str) -> str:
+        return f"{topic}::{lang}" if topic in ("tech_news", "world_news") else topic
 
     def _load_cache(self) -> None:
         if not self._cache_path or not self._cache_path.exists():
@@ -419,7 +515,7 @@ class TopicEngine:
         for topic in list(self.topics):
             if topic in ("life", "knowledge"):
                 continue
-            cache_key = f"{topic}::{lang}" if topic == "tech_news" else topic
+            cache_key = self._cache_key(topic, lang)
             with self._lock:
                 entry = self._feed_cache.get(cache_key)
                 is_stale = (not entry) or (now - float(entry.get("fetched_at", 0.0)) > self.CACHE_TTL_SEC)
@@ -429,7 +525,7 @@ class TopicEngine:
     def refresh_topic_async(self, topic: str, lang: str) -> None:
         if not self.online_news_enabled or topic in ("life", "knowledge"):
             return
-        cache_key = f"{topic}::{lang}" if topic in ("tech_news", "world_news") else topic
+        cache_key = self._cache_key(topic, lang)
         with self._lock:
             if cache_key in self._fetching:
                 return
@@ -506,12 +602,12 @@ class TopicEngine:
         # Live news / custom keyword topic
         disp = topic_display_name(topic, lang)
         if not self.online_news_enabled:
-            if topic == "tech_news":
+            if topic in ("tech_news", "world_news"):
                 return None
             text = self._wrap(personality, lang, "custom_offline", topic=disp)
             return ThoughtItem(text=text, mood="curious", topic=topic)
 
-        cache_key = f"{topic}::{lang}" if topic in ("tech_news", "world_news") else topic
+        cache_key = self._cache_key(topic, lang)
         with self._lock:
             entry = self._feed_cache.get(cache_key)
             items = list(entry.get("items") or []) if entry else []
