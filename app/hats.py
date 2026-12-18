@@ -52,21 +52,18 @@ class HatSpec:
 
 HATS: dict[str, HatSpec] = {
     "none": HatSpec("none", 0.0),
-    "wizard": HatSpec("wizard", 46.0),
-    "caishen": HatSpec("caishen", 32.0),
-    "watermelon": HatSpec("watermelon", 28.0),
-    "lion": HatSpec("lion", 36.0),
-    "bunny": HatSpec("bunny", 48.0),
-    "afro": HatSpec("afro", 34.0),
-    "pineapple": HatSpec("pineapple", 40.0),
     "sprout_chick": HatSpec("sprout_chick", 42.0),
-    "crown": HatSpec("crown", 30.0),
-    "beret": HatSpec("beret", 28.0),
     "cockroach": HatSpec("cockroach", 38.0),
     "cowboy": HatSpec("cowboy", 28.0),
     "beanie": HatSpec("beanie", 38.0),
     "doom": HatSpec("doom", 32.0),
     "christmas": HatSpec("christmas", 38.0),
+    "ushanka": HatSpec("ushanka", 34.0),
+    "liberty": HatSpec("liberty", 48.0),
+    "wukong": HatSpec("wukong", 28.0),
+    "sheep": HatSpec("sheep", 42.0),
+    "judy": HatSpec("judy", 42.0),
+    "popo": HatSpec("popo", 36.0),
 }
 
 HAT_ORDER: list[str] = list(HATS.keys())
@@ -480,920 +477,6 @@ def _draw_3d_brim(
 
 
 # =============================================================================
-# 1. WIZARD HAT (魔法帽)
-# =============================================================================
-
-def _wizard_back(painter: QPainter, pose: HeadPose3D) -> None:
-    _draw_3d_brim(
-        painter,
-        pose,
-        y_brim=-26.5,
-        r_inner=35.5,
-        r_outer=54.0,
-        is_back=True,
-        top_grad_colors=("#3B3654", "#232036", "#13111E"),
-        under_color="#0D0B14",
-        edge_color="#534D75",
-        wavy_amp=2.2,
-    )
-
-
-def _wizard_shadow(painter: QPainter, pose: HeadPose3D) -> None:
-    _draw_rim_cast_shadow(painter, pose, radius=45.0, lat_side=1.10, arch_front=0.14, strength=1.1)
-
-
-def _wizard_front(painter: QPainter, pose: HeadPose3D) -> None:
-    s = pose.s
-    y_brim = -26.5
-    r_base = 35.5
-
-    # Front half of the wide witch/wizard brim
-    _draw_3d_brim(
-        painter,
-        pose,
-        y_brim=y_brim,
-        r_inner=r_base,
-        r_outer=54.0,
-        is_back=False,
-        top_grad_colors=("#3E3959", "#242138", "#13111E"),
-        under_color="#0E0C16",
-        edge_color="#58527C",
-        wavy_amp=2.2,
-    )
-
-    # Cute orange accent pips on the front half of the wavy brim (rotate in 3D!)
-    for deg in (22, 65, 115, 158):
-        az = math.radians(deg)
-        wave = math.sin(az * 4.0) * 2.2
-        px, py, pz = pose.proj(48.5 * math.cos(az), y_brim + 3.2 + wave, 48.5 * math.sin(az))
-        if pz > -6.0:
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(_c("#FB923C"))
-            painter.drawEllipse(QPointF(px, py), 2.6 * s, 2.0 * s)
-
-    # 3D curved wizard cone (base wraps snugly over the upper sphere!)
-    tip_x = 12.5 + pose.sway * 6.5
-    tip_y = -85.0
-    tip_z = -3.0
-
-    # Sample cone slices bending softly toward the tip
-    base_ring = []
-    for i in range(44):
-        az = (i / 44) * math.tau
-        px, py, pz = pose.proj(r_base * math.cos(az), y_brim - 1.0, r_base * math.sin(az))
-        base_ring.append((px, py, pz, az))
-    front_base, _ = _extract_front_rim_arc(base_ring)
-
-    left_edge: list[tuple[float, float]] = []
-    right_edge: list[tuple[float, float]] = []
-    for k in range(1, 9):
-        t = k / 9.0
-        cx_c = (t ** 1.7) * tip_x
-        cy_c = y_brim + t * (tip_y - y_brim)
-        cz_c = (t ** 1.7) * tip_z
-        rk = r_base * ((1.0 - t) ** 0.92)
-        bl, br = (1e9, 0.0), (-1e9, 0.0)
-        for i in range(28):
-            az = (i / 28) * math.tau
-            px, py, _ = pose.proj(cx_c + rk * math.cos(az), cy_c, cz_c + rk * math.sin(az))
-            if px < bl[0]:
-                bl = (px, py)
-            if px > br[0]:
-                br = (px, py)
-        left_edge.append(bl)
-        right_edge.append(br)
-
-    tx_p, ty_p, _ = pose.proj(tip_x, tip_y, tip_z)
-    cone_pts = list(front_base) + right_edge + [(tx_p, ty_p)] + list(reversed(left_edge))
-    cone = QPainterPath()
-    cone.moveTo(cone_pts[0][0], cone_pts[0][1])
-    for px, py in cone_pts[1:]:
-        cone.lineTo(px, py)
-    cone.closeSubpath()
-
-    cone_grad = QLinearGradient(-32.0 * s, -74.0 * s, 32.0 * s, -24.0 * s)
-    cone_grad.setColorAt(0.0, _c("#423D5E"))
-    cone_grad.setColorAt(0.45, _c("#232036"))
-    cone_grad.setColorAt(1.0, _c("#110F1B"))
-    painter.setPen(QPen(_c("#56507A", 130), 0.9 * s))
-    painter.setBrush(QBrush(cone_grad))
-    painter.drawPath(cone)
-
-    # 3D-wrapped orange ribbon band around the base of the cone
-    band_bot = []
-    band_top = []
-    for i in range(44):
-        az = (i / 44) * math.tau
-        px1, py1, pz1 = pose.proj(35.8 * math.cos(az), y_brim - 1.2, 35.8 * math.sin(az))
-        px2, py2, pz2 = pose.proj(31.5 * math.cos(az), y_brim - 9.2, 31.5 * math.sin(az))
-        band_bot.append((px1, py1, pz1, az))
-        band_top.append((px2, py2, pz2, az))
-    fb, _ = _extract_front_rim_arc(band_bot)
-    ft, _ = _extract_front_rim_arc(band_top)
-    band = QPainterPath()
-    band.moveTo(fb[0][0], fb[0][1])
-    for px, py in fb[1:]:
-        band.lineTo(px, py)
-    for px, py in reversed(ft):
-        band.lineTo(px, py)
-    band.closeSubpath()
-
-    bgrad = QLinearGradient(-32.0 * s, -32.0 * s, 32.0 * s, -32.0 * s)
-    bgrad.setColorAt(0.0, _c("#EA580C"))
-    bgrad.setColorAt(0.42, _c("#FFA347"))
-    bgrad.setColorAt(1.0, _c("#9A3412"))
-    painter.setPen(QPen(_c("#7C2D12", 150), 0.8 * s))
-    painter.setBrush(QBrush(bgrad))
-    painter.drawPath(band)
-
-    # Front golden buckle (moves in exact 3D lockstep with Orbi's face!)
-    bx, by, bz = pose.proj(0.0, y_brim - 5.2, 34.0)
-    if bz > 0:
-        bscale = max(0.65, pose.cy)
-        painter.setPen(QPen(_c("#FEF08A"), 1.65 * s))
-        painter.setBrush(_c("#1E1B2E", 205))
-        painter.drawRoundedRect(
-            QRectF(bx - 4.8 * bscale * s, by - 3.3 * s, 9.6 * bscale * s, 6.6 * s),
-            1.6 * s,
-            1.6 * s,
-        )
-
-    # Hand-stitched orange 'X' cross-lacings running up the 3D front face of the cone!
-    lace_pen = QPen(_c("#FB923C", 235), 1.65 * s)
-    lace_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-    painter.setPen(lace_pen)
-    for idx, t in enumerate((0.29, 0.46, 0.63)):
-        cx_c = (t ** 1.7) * tip_x
-        cy_c = y_brim + t * (tip_y - y_brim)
-        cz_c = (t ** 1.7) * tip_z
-        rk = r_base * ((1.0 - t) ** 0.92) + 0.6
-        hw = 5.6 - idx * 1.1
-        hh = 3.2
-        p1 = pose.pt(cx_c - hw, cy_c - hh, cz_c + rk)
-        p2 = pose.pt(cx_c + hw, cy_c + hh, cz_c + rk)
-        p3 = pose.pt(cx_c + hw, cy_c - hh, cz_c + rk)
-        p4 = pose.pt(cx_c - hw, cy_c + hh, cz_c + rk)
-        painter.drawLine(p1, p2)
-        painter.drawLine(p3, p4)
-
-    # Bouncy orange yarn pom-pom hanging from the bent tip
-    bob = math.sin(pose.phase * 1.6) * 1.6
-    px_pom, py_pom, _ = pose.proj(tip_x + 4.5, tip_y + 4.8 + bob, tip_z + 2.0)
-    _draw_pom_pom(painter, px_pom, py_pom, 5.4 * s, "#FED7AA", "#FB923C", "#C2410C")
-
-
-# =============================================================================
-# 2. CAISHEN / FORTUNE HAT (财神帽)
-# =============================================================================
-
-def _draw_caishen_wing(painter: QPainter, pose: HeadPose3D, side: int) -> None:
-    s = pose.s
-    wing_bob = math.sin(pose.phase * 1.4) * 1.2 * side
-    # Stem connecting dome to inner edge of wing
-    p0 = pose.pt(side * 33.0, -37.0, -2.0)
-    p1 = pose.pt(side * 46.0, -37.0 + wing_bob * 0.6, -2.0)
-    wx, wy, wz = pose.proj(side * 54.0, -37.0 + wing_bob, -2.0)
-
-    # Foreshortening & subtle scaling as the wing rotates forward/behind the head
-    depth_scale = max(0.76, min(1.12, 1.0 + wz * 0.0045))
-    horiz_squash = max(0.55, abs(pose.cy) * 0.92 + 0.08)
-
-    stem_pen = QPen(_c("#BE123C"), 6.6 * s * depth_scale)
-    stem_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-    painter.setPen(stem_pen)
-    painter.drawLine(p0, p1)
-
-    rx = 15.8 * s * depth_scale * horiz_squash
-    ry = 14.0 * s * depth_scale
-
-    wing_grad = QRadialGradient(QPointF(wx - side * 3.0 * s, wy - 4.0 * s), 19.0 * s * depth_scale)
-    wing_grad.setColorAt(0.0, _c("#FB7185"))
-    wing_grad.setColorAt(0.45, _c("#E11D48"))
-    wing_grad.setColorAt(1.0, _c("#881337"))
-    painter.setPen(QPen(_c("#FACC15", 225), 1.4 * s))
-    painter.setBrush(QBrush(wing_grad))
-    painter.drawEllipse(QPointF(wx, wy), rx, ry)
-
-    # Golden ancient coin ring (方孔钱)
-    coin_rx = 9.8 * s * depth_scale * horiz_squash
-    coin_ry = 8.8 * s * depth_scale
-    coin_grad = QLinearGradient(wx - coin_rx, wy - coin_ry, wx + coin_rx, wy + coin_ry)
-    coin_grad.setColorAt(0.0, _c("#FEF08A"))
-    coin_grad.setColorAt(0.5, _c("#F59E0B"))
-    coin_grad.setColorAt(1.0, _c("#B45309"))
-    painter.setPen(QPen(QBrush(coin_grad), 2.7 * s * depth_scale))
-    painter.setBrush(_c("#9F1239", 215))
-    painter.drawEllipse(QPointF(wx, wy), coin_rx, coin_ry)
-
-    painter.setPen(QPen(_c("#FDE047"), 1.7 * s * depth_scale))
-    painter.drawLine(QPointF(wx - coin_rx * 0.92, wy), QPointF(wx + coin_rx * 0.92, wy))
-    painter.drawLine(QPointF(wx, wy - coin_ry * 0.92), QPointF(wx, wy + coin_ry * 0.92))
-    sq_w = 3.3 * s * depth_scale * horiz_squash
-    sq_h = 3.3 * s * depth_scale
-    painter.setBrush(_c("#881337"))
-    painter.setPen(QPen(_c("#FEF08A"), 1.4 * s * depth_scale))
-    painter.drawRect(QRectF(wx - sq_w, wy - sq_h, sq_w * 2.0, sq_h * 2.0))
-
-
-def _caishen_back(painter: QPainter, pose: HeadPose3D) -> None:
-    rim = _sample_rim(pose, radius=46.4, lat_side=1.24, arch_front=0.22, drop_back=0.10)
-    _draw_back_cap_shell(painter, pose, rim, inner_color="#450A14", outer_color="#881337", apex_y=-55.0)
-    # Draw whichever wing has rotated behind the head (z < 0) in the back layer!
-    for side in (-1, 1):
-        _, _, wz = pose.proj(side * 54.0, -37.0, -2.0)
-        if wz < 0.0:
-            _draw_caishen_wing(painter, pose, side)
-
-
-def _caishen_shadow(painter: QPainter, pose: HeadPose3D) -> None:
-    _draw_rim_cast_shadow(painter, pose, radius=45.8, lat_side=1.24, arch_front=0.22, strength=1.0)
-
-
-def _caishen_front(painter: QPainter, pose: HeadPose3D) -> None:
-    s = pose.s
-    # Draw wings that are at/in front of equator (z >= 0) behind the main cap edge
-    for side in (-1, 1):
-        _, _, wz = pose.proj(side * 54.0, -37.0, -2.0)
-        if wz >= 0.0:
-            _draw_caishen_wing(painter, pose, side)
-
-    rim = _sample_rim(pose, radius=46.4, lat_side=1.24, arch_front=0.22, drop_back=0.10)
-    front_rim, _ = _extract_front_rim_arc(rim)
-
-    slices = [
-        (-28.0, 42.5),
-        (-38.0, 37.0),
-        (-47.0, 29.0),
-        (-54.5, 19.0),
-        (-58.5, 9.5),
-    ]
-    dome = _dome_silhouette_path(pose, front_rim, slices, (0.0, -60.5, 0.0))
-    hl_pt = pose.pt(-14.0, -52.0, 18.0)
-    dome_grad = QRadialGradient(hl_pt, 54.0 * s)
-    dome_grad.setColorAt(0.0, _c("#FF4D6D"))
-    dome_grad.setColorAt(0.45, _c("#DC2626"))
-    dome_grad.setColorAt(1.0, _c("#881337"))
-    painter.setPen(QPen(_c("#7F1D1D", 165), 1.0 * s))
-    painter.setBrush(QBrush(dome_grad))
-    painter.drawPath(dome)
-
-    # Top imperial finial knob with golden leaf motif
-    kx, ky, _ = pose.proj(0.0, -62.5, 0.0)
-    knob_grad = QRadialGradient(QPointF(kx - 3.0 * s, ky - 3.5 * s), 14.0 * s)
-    knob_grad.setColorAt(0.0, _c("#FF6B81"))
-    knob_grad.setColorAt(0.55, _c("#DC2626"))
-    knob_grad.setColorAt(1.0, _c("#881337"))
-    painter.setPen(QPen(_c("#FACC15", 225), 1.3 * s))
-    painter.setBrush(QBrush(knob_grad))
-    painter.drawEllipse(QPointF(kx, ky), 11.4 * s, 9.2 * s)
-
-    leaf_pen = QPen(_c("#FEF08A"), 1.6 * s)
-    leaf_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-    painter.setPen(leaf_pen)
-    p_bot = pose.pt(0.0, -58.5, 10.5)
-    p_top = pose.pt(0.0, -66.5, 9.5)
-    p_l = pose.pt(-4.2, -64.0, 9.8)
-    p_r = pose.pt(4.2, -64.0, 9.8)
-    painter.drawLine(p_top, p_bot)
-    painter.drawLine(p_l, p_bot)
-    painter.drawLine(p_r, p_bot)
-
-    # 3D-wrapped golden brocade forehead trim band
-    trim = _band_strip_path(pose, radius=46.8, lat_top=1.06, lat_bot=1.24, arch_front=0.22, drop_back=0.10)
-    gold_grad = QLinearGradient(-44.0 * s, -30.0 * s, 44.0 * s, -22.0 * s)
-    gold_grad.setColorAt(0.0, _c("#A16207"))
-    gold_grad.setColorAt(0.28, _c("#FEF08A"))
-    gold_grad.setColorAt(0.52, _c("#F59E0B"))
-    gold_grad.setColorAt(0.76, _c("#FEF08A"))
-    gold_grad.setColorAt(1.0, _c("#854D0E"))
-    painter.setPen(QPen(_c("#78350F", 160), 0.9 * s))
-    painter.setBrush(QBrush(gold_grad))
-    painter.drawPath(trim)
-
-    # 5 luminous pearls orbiting in 3D along the golden band!
-    for az_deg, pr in ((54, 2.5), (72, 2.9), (90, 3.6), (108, 2.9), (126, 2.5)):
-        az = math.radians(az_deg)
-        x, y, z = pose.rim_point(az, radius=47.3, lat_side=1.15, arch_front=0.22, drop_back=0.10)
-        px, py, pz = pose.proj(x, y, z)
-        if pz > 2.0:
-            pg = QRadialGradient(QPointF(px - 0.8 * s, py - 0.9 * s), pr * 1.5 * s)
-            pg.setColorAt(0.0, QColor(255, 255, 255, 255))
-            pg.setColorAt(0.65, _c("#FFFDF5"))
-            pg.setColorAt(1.0, _c("#D6D3D1"))
-            painter.setPen(QPen(_c("#B45309", 150), 0.7 * s))
-            painter.setBrush(QBrush(pg))
-            painter.drawEllipse(QPointF(px, py), pr * s, pr * s)
-
-
-# =============================================================================
-# 3. WATERMELON BUCKET HAT (西瓜帽)
-# =============================================================================
-
-def _watermelon_back(painter: QPainter, pose: HeadPose3D) -> None:
-    _draw_3d_brim(
-        painter,
-        pose,
-        y_brim=-26.0,
-        r_inner=36.5,
-        r_outer=52.5,
-        is_back=True,
-        top_grad_colors=("#4ADE80", "#22C55E", "#15803D"),
-        under_color="#14532D",
-        edge_color="#166534",
-        wavy_amp=1.6,
-        outer_droop=5.8,
-    )
-
-
-def _watermelon_shadow(painter: QPainter, pose: HeadPose3D) -> None:
-    _draw_rim_cast_shadow(painter, pose, radius=45.2, lat_side=1.14, arch_front=0.10, strength=1.05)
-
-
-def _watermelon_front(painter: QPainter, pose: HeadPose3D) -> None:
-    s = pose.s
-    y_brim = -26.0
-    r_base = 36.8
-
-    # Front half of the crocheted watermelon-green bucket brim (sloped downward like a real bucket hat!)
-    _draw_3d_brim(
-        painter,
-        pose,
-        y_brim=y_brim,
-        r_inner=r_base,
-        r_outer=52.5,
-        is_back=False,
-        top_grad_colors=("#4ADE80", "#22C55E", "#15803D"),
-        under_color="#14532D",
-        edge_color="#166534",
-        wavy_amp=1.6,
-        outer_droop=5.8,
-    )
-
-    # Pale mint rind stripe hugging the base of the bucket crown
-    rind_ring = []
-    for i in range(44):
-        az = (i / 44) * math.tau
-        px, py, pz = pose.proj((r_base + 1.4) * math.cos(az), y_brim - 1.5, (r_base + 1.4) * math.sin(az))
-        rind_ring.append((px, py, pz, az))
-    front_rind, _ = _extract_front_rim_arc(rind_ring)
-    rp = QPainterPath()
-    rp.moveTo(front_rind[0][0], front_rind[0][1])
-    for px, py in front_rind[1:]:
-        rp.lineTo(px, py)
-    rpen = QPen(_c("#DCFCE7", 235), 3.0 * s)
-    rpen.setCapStyle(Qt.PenCapStyle.RoundCap)
-    painter.setPen(rpen)
-    painter.setBrush(Qt.BrushStyle.NoBrush)
-    painter.drawPath(rp)
-
-    # 3D flat-topped crocheted watermelon bucket crown
-    base_ring = []
-    for i in range(44):
-        az = (i / 44) * math.tau
-        px, py, pz = pose.proj(r_base * math.cos(az), y_brim - 2.2, r_base * math.sin(az))
-        base_ring.append((px, py, pz, az))
-    front_base, _ = _extract_front_rim_arc(base_ring)
-
-    slices = [
-        (-33.0, 35.4),
-        (-42.0, 33.4),
-        (-51.0, 30.8),
-        (-58.5, 26.5),
-        (-61.8, 19.0),
-    ]
-    crown = _dome_silhouette_path(pose, front_base, slices, (0.0, -62.5, 0.0))
-    hl_pt = pose.pt(-12.0, -54.0, 18.0)
-    red_grad = QRadialGradient(hl_pt, 50.0 * s)
-    red_grad.setColorAt(0.0, _c("#FB7185"))
-    red_grad.setColorAt(0.42, _c("#E11D48"))
-    red_grad.setColorAt(1.0, _c("#9F1239"))
-    painter.setPen(QPen(_c("#881337", 175), 1.0 * s))
-    painter.setBrush(QBrush(red_grad))
-    painter.drawPath(crown)
-
-    # Subtle 3D flat-top highlight oval (strictly clipped inside crown, visible when looking straight/down!)
-    if pose.ty > -0.15:
-        painter.save()
-        painter.setClipPath(crown)
-        top_pts = [
-            pose.pt(21.5 * math.cos(i * math.tau / 28), -61.5, 21.5 * math.sin(i * math.tau / 28))
-            for i in range(28)
-        ]
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(_c("#FDA4AF", 48))
-        painter.drawPolygon(QPolygonF(top_pts))
-        painter.restore()
-
-    # Horizontal 3D crochet knit lines
-    painter.setPen(QPen(_c("#FFE4E6", 46), 0.9 * s))
-    painter.setBrush(Qt.BrushStyle.NoBrush)
-    for ky, kr in ((-36.0, 34.8), (-45.0, 32.6), (-54.0, 29.2)):
-        kring = [(pose.proj(kr * math.cos(i * math.tau / 36), ky, kr * math.sin(i * math.tau / 36)) + (0.0,)) for i in range(36)]
-        kf, _ = _extract_front_rim_arc(kring)
-        kp = QPainterPath()
-        kp.moveTo(kf[0][0], kf[0][1])
-        for px, py in kf[1:]:
-            kp.lineTo(px, py)
-        painter.drawPath(kp)
-
-    # Glossy dark teardrop watermelon seeds placed around the 3D cylinder (orbit as head turns!)
-    seeds_3d = [
-        (35, -39.0, 34.2, -12.0),
-        (64, -50.0, 31.2, -6.0),
-        (90, -37.0, 34.6, 0.0),
-        (116, -49.5, 31.2, 8.0),
-        (145, -39.5, 34.2, 14.0),
-        (52, -55.0, 28.5, -10.0),
-        (128, -55.0, 28.5, 10.0),
-        (12, -46.0, 32.4, -15.0),
-        (168, -46.0, 32.4, 15.0),
-    ]
-    for deg, sy, sr, tilt_deg in seeds_3d:
-        az = math.radians(deg)
-        px, py, pz = pose.proj(sr * math.cos(az), sy, sr * math.sin(az))
-        if pz > 8.0:
-            foreshort = max(0.35, min(1.0, pz / sr))
-            painter.save()
-            painter.translate(px, py)
-            painter.rotate(tilt_deg)
-            seed = QPainterPath()
-            seed.moveTo(0.0, -3.1 * s)
-            seed.cubicTo(2.1 * foreshort * s, -0.4 * s, 1.8 * foreshort * s, 2.7 * s, 0.0, 2.7 * s)
-            seed.cubicTo(-1.8 * foreshort * s, 2.7 * s, -2.1 * foreshort * s, -0.4 * s, 0.0, -3.1 * s)
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(_c("#1F171A", 235))
-            painter.drawPath(seed)
-            painter.setBrush(_c("#FFFFFF", 110))
-            painter.drawEllipse(QPointF(-0.3 * s, 0.2 * s), 0.5 * foreshort * s, 0.85 * s)
-            painter.restore()
-
-
-# =============================================================================
-# 4. LION DANCE HAT (醒狮帽)
-# =============================================================================
-
-def _draw_lion_tassel(painter: QPainter, pose: HeadPose3D, side: int) -> None:
-    s = pose.s
-    sway = pose.sway * 4.5
-    p0 = pose.pt(side * 42.5, -14.0, 6.0)
-    p1 = pose.pt(side * 46.5 + sway * 0.5, 3.0, 6.0)
-    p2x, p2y, _ = pose.proj(side * 43.0 + sway, 19.0, 7.0)
-    rope = QPainterPath()
-    rope.moveTo(p0)
-    rope.quadTo(p1, QPointF(p2x, p2y))
-    rpen = QPen(_c("#F5EFE6", 230), 2.5 * s)
-    rpen.setCapStyle(Qt.PenCapStyle.RoundCap)
-    painter.setPen(rpen)
-    painter.setBrush(Qt.BrushStyle.NoBrush)
-    painter.drawPath(rope)
-    _draw_pom_pom(painter, p2x, p2y + 1.5 * s, 4.0 * s, "#FFF1F2", "#FDA4AF", "#E11D48")
-
-
-def _lion_back(painter: QPainter, pose: HeadPose3D) -> None:
-    rim = _sample_rim(pose, radius=46.8, lat_side=1.28, arch_front=0.26, drop_back=0.14)
-    _draw_back_cap_shell(painter, pose, rim, inner_color="#4A3F35", outer_color="#DFD5C5", apex_y=-58.0)
-    for side in (-1, 1):
-        _, _, tz = pose.proj(side * 43.0, 10.0, 6.0)
-        if tz < 0.0:
-            _draw_lion_tassel(painter, pose, side)
-
-
-def _lion_shadow(painter: QPainter, pose: HeadPose3D) -> None:
-    _draw_rim_cast_shadow(painter, pose, radius=46.0, lat_side=1.28, arch_front=0.26, strength=0.95)
-
-
-def _lion_front(painter: QPainter, pose: HeadPose3D) -> None:
-    s = pose.s
-    # Dangling cheek ties that are on the front side
-    for side in (-1, 1):
-        _, _, tz = pose.proj(side * 43.0, 10.0, 6.0)
-        if tz >= 0.0:
-            _draw_lion_tassel(painter, pose, side)
-
-    # Ears & horns behind top fur silhouette, depth-sorted!
-    ear_items = []
-    for side in (-1, 1):
-        ex, ey, ez = pose.proj(side * 31.0, -54.0, -4.0)
-        ear_items.append((ez, side, ex, ey))
-    ear_items.sort(key=lambda t: t[0])
-    for ez, side, ex, ey in ear_items:
-        dscale = max(0.82, min(1.12, 1.0 + ez * 0.003))
-        painter.setPen(QPen(_c("#CFC5B4", 190), 1.0 * s))
-        painter.setBrush(_c("#FFFBEB"))
-        painter.drawEllipse(QPointF(ex, ey), 9.6 * s * dscale, 9.0 * s * dscale)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(_c("#FDA4AF", 215))
-        painter.drawEllipse(QPointF(ex + side * 0.8 * s, ey + 0.4 * s), 5.0 * s * dscale, 4.6 * s * dscale)
-
-    # Twin curved festive golden-coral horns in 3D
-    for side in (-1, 1):
-        h0 = pose.pt(side * 14.0, -57.0, 4.0)
-        h1 = pose.pt(side * 19.5, -67.0, 2.0)
-        h2 = pose.pt(side * 18.0, -76.0, 0.0)
-        h3 = pose.pt(side * 8.0, -64.0, 4.0)
-        h4 = pose.pt(side * 6.5, -58.0, 6.0)
-        horn = QPainterPath()
-        horn.moveTo(h0)
-        horn.quadTo(h1, h2)
-        horn.quadTo(h3, h4)
-        horn.closeSubpath()
-        hgrad = QLinearGradient(h2, h0)
-        hgrad.setColorAt(0.0, _c("#FEF08A"))
-        hgrad.setColorAt(0.55, _c("#FB923C"))
-        hgrad.setColorAt(1.0, _c("#EA580C"))
-        painter.setPen(QPen(_c("#C2410C", 160), 0.9 * s))
-        painter.setBrush(QBrush(hgrad))
-        painter.drawPath(horn)
-
-    # Plush white lion hood cap hugging around Orbi's sphere
-    rim = _sample_rim(pose, radius=46.8, lat_side=1.28, arch_front=0.26, drop_back=0.14)
-    front_rim, _ = _extract_front_rim_arc(rim)
-    slices = [
-        (-26.0, 44.5),
-        (-36.0, 41.2),
-        (-46.0, 34.5),
-        (-55.0, 23.5),
-        (-60.5, 11.5),
-    ]
-    cap = _dome_silhouette_path(pose, front_rim, slices, (0.0, -62.5, 0.0))
-    hl_pt = pose.pt(-12.0, -54.0, 22.0)
-    fur_grad = QRadialGradient(hl_pt, 54.0 * s)
-    fur_grad.setColorAt(0.0, _c("#FFFFFF"))
-    fur_grad.setColorAt(0.55, _c("#FAF5EB"))
-    fur_grad.setColorAt(1.0, _c("#DDD2C0"))
-    painter.setPen(QPen(_c("#C4B7A0", 185), 1.0 * s))
-    painter.setBrush(QBrush(fur_grad))
-    painter.drawPath(cap)
-
-    # Festive red brow trim hugging the front rim
-    brow = _band_strip_path(pose, radius=47.1, lat_top=1.20, lat_bot=1.28, arch_front=0.26, drop_back=0.14)
-    painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(_c("#EF4444", 230))
-    painter.drawPath(brow)
-
-    # Expressive turquoise-gold cartoon lion eyes on the 3D forehead (turn in exact sync!)
-    for side in (-1, 1):
-        lx, ly, lz = pose.proj(side * 13.8, -42.5, 34.0)
-        if lz > 4.0:
-            fs = max(0.55, min(1.05, lz / 34.0))
-            painter.setPen(QPen(_c("#D97706", 205), 1.2 * s))
-            painter.setBrush(_c("#FDE047"))
-            painter.drawEllipse(QPointF(lx, ly), 7.8 * fs * s, 6.8 * s)
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(_c("#FFFFFF"))
-            painter.drawEllipse(QPointF(lx, ly), 5.9 * fs * s, 5.1 * s)
-            painter.setBrush(_c("#14B8A6"))
-            painter.drawEllipse(QPointF(lx, ly + 0.3 * s), 4.0 * fs * s, 3.8 * s)
-            painter.setBrush(_c("#0F172A"))
-            painter.drawEllipse(QPointF(lx, ly + 0.4 * s), 2.1 * fs * s, 2.1 * s)
-            painter.setBrush(_c("#FFFFFF"))
-            painter.drawEllipse(QPointF(lx - 1.2 * fs * s, ly - 1.0 * s), 1.1 * s, 1.1 * s)
-
-    # Forehead golden-red pom & rosy lion nose in 3D
-    px_f, py_f, pz_f = pose.proj(0.0, -56.0, 21.5)
-    if pz_f > 0:
-        _draw_pom_pom(painter, px_f, py_f, 4.6 * s, "#FDE68A", "#F59E0B", "#DC2626")
-
-    nx, ny, nz = pose.proj(0.0, -35.8, 38.0)
-    if nz > 4.0:
-        painter.setPen(QPen(_c("#B45309", 150), 0.8 * s))
-        painter.setBrush(_c("#FB7185"))
-        painter.drawEllipse(QPointF(nx, ny), 4.7 * s, 3.3 * s)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(_c("#FFE4E6", 190))
-        painter.drawEllipse(QPointF(nx - 1.1 * s, ny - 0.8 * s), 1.5 * s, 0.9 * s)
-
-
-# =============================================================================
-# 5. BUNNY EARS HOOD (兔耳帽)
-# =============================================================================
-
-def _draw_bunny_ear(painter: QPainter, pose: HeadPose3D, side: int) -> None:
-    s = pose.s
-    ear_wave = math.sin(pose.phase * 1.35) * 3.0 + pose.sway * 7.5
-    bx, by, bz = pose.proj(side * 15.5, -45.5, 4.0)
-    deg = (-13.0 if side == -1 else 17.5) + ear_wave * (0.7 if side == -1 else 1.0) + pose.tx * 7.0
-    dscale = max(0.84, min(1.12, 1.0 + bz * 0.004))
-    ew = 10.0 * dscale
-    eh = (40.0 if side == -1 else 41.5) * dscale
-
-    painter.save()
-    painter.translate(bx, by)
-    painter.rotate(deg)
-
-    outer = QPainterPath()
-    outer.moveTo(-ew * 0.72 * s, 3.0 * s)
-    outer.cubicTo(-ew * 1.15 * s, -eh * 0.45 * s, -ew * 0.95 * s, -eh * 0.98 * s, 0.0, -eh * s)
-    outer.cubicTo(ew * 0.95 * s, -eh * 0.98 * s, ew * 1.15 * s, -eh * 0.45 * s, ew * 0.72 * s, 3.0 * s)
-    outer.closeSubpath()
-
-    ear_grad = QLinearGradient(-ew * s, -eh * s, ew * s, 0.0)
-    ear_grad.setColorAt(0.0, _c("#DDD6FE"))
-    ear_grad.setColorAt(0.5, _c("#B794F4"))
-    ear_grad.setColorAt(1.0, _c("#7C3AED"))
-    painter.setPen(QPen(_c("#6D28D9", 150), 1.0 * s))
-    painter.setBrush(QBrush(ear_grad))
-    painter.drawPath(outer)
-
-    # Inner pink hollow shifts subtly with yaw to show 3D ear concavity!
-    inner_shift = pose.tx * 2.2 * s
-    inner = QPainterPath()
-    inner.moveTo(-ew * 0.36 * s + inner_shift, -3.0 * s)
-    inner.cubicTo(
-        -ew * 0.56 * s + inner_shift, -eh * 0.42 * s,
-        -ew * 0.44 * s + inner_shift, -eh * 0.80 * s,
-        inner_shift * 0.7, -eh * 0.82 * s,
-    )
-    inner.cubicTo(
-        ew * 0.44 * s + inner_shift, -eh * 0.80 * s,
-        ew * 0.56 * s + inner_shift, -eh * 0.42 * s,
-        ew * 0.36 * s + inner_shift, -3.0 * s,
-    )
-    inner.closeSubpath()
-    painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(_c("#FBCFE8", 232))
-    painter.drawPath(inner)
-    painter.restore()
-
-
-def _bunny_back(painter: QPainter, pose: HeadPose3D) -> None:
-    rim = _sample_rim(pose, radius=46.6, lat_side=1.28, arch_front=0.25, drop_back=0.14)
-    _draw_back_cap_shell(painter, pose, rim, inner_color="#3B0764", outer_color="#7C3AED", apex_y=-50.0)
-
-
-def _bunny_shadow(painter: QPainter, pose: HeadPose3D) -> None:
-    _draw_rim_cast_shadow(painter, pose, radius=45.8, lat_side=1.28, arch_front=0.25, strength=0.95)
-
-
-def _bunny_front(painter: QPainter, pose: HeadPose3D) -> None:
-    s = pose.s
-    # Depth-sort the two plush bunny ears back-to-front
-    ears = sorted((-1, 1), key=lambda side: pose.proj(side * 15.5, -45.5, 4.0)[2])
-    for side in ears:
-        _draw_bunny_ear(painter, pose, side)
-
-    # Cozy lavender knit hood wrapping past Orbi's outer edges
-    rim = _sample_rim(pose, radius=46.6, lat_side=1.28, arch_front=0.25, drop_back=0.14)
-    front_rim, _ = _extract_front_rim_arc(rim)
-    slices = [
-        (-24.0, 44.8),
-        (-34.0, 40.5),
-        (-43.0, 32.5),
-        (-50.0, 20.5),
-        (-53.5, 9.0),
-    ]
-    cap = _dome_silhouette_path(pose, front_rim, slices, (0.0, -54.8, 0.0))
-    hl_pt = pose.pt(-12.0, -48.0, 22.0)
-    cap_grad = QRadialGradient(hl_pt, 52.0 * s)
-    cap_grad.setColorAt(0.0, _c("#EDE9FE"))
-    cap_grad.setColorAt(0.45, _c("#B794F4"))
-    cap_grad.setColorAt(1.0, _c("#7C3AED"))
-    painter.setPen(QPen(_c("#6D28D9", 155), 1.0 * s))
-    painter.setBrush(QBrush(cap_grad))
-    painter.drawPath(cap)
-
-    # Cozy scalloped yarn puffs orbiting along the 3D front rim
-    painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(_c("#DDD6FE", 215))
-    for deg in range(12, 172, 16):
-        az = math.radians(deg)
-        x, y, z = pose.rim_point(az, radius=47.0, lat_side=1.27, arch_front=0.25, drop_back=0.14)
-        px, py, pz = pose.proj(x, y, z)
-        if pz > -4.0:
-            painter.drawEllipse(QPointF(px, py), 4.0 * s, 3.1 * s)
-
-    # Sky-blue daisy flower pinned at the right ear base (moves in 3D!)
-    fx, fy, fz = pose.proj(17.5, -40.5, 31.5)
-    if fz > 2.0:
-        painter.setPen(QPen(_c("#0284C7", 155), 0.7 * s))
-        painter.setBrush(_c("#7DD3FC"))
-        for i in range(5):
-            ang = i * (math.tau / 5.0) - 0.3
-            painter.drawEllipse(
-                QPointF(fx + math.cos(ang) * 4.3 * s, fy + math.sin(ang) * 4.3 * s),
-                3.2 * s,
-                3.2 * s,
-            )
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(_c("#FEF08A"))
-        painter.drawEllipse(QPointF(fx, fy), 2.5 * s, 2.5 * s)
-
-
-# =============================================================================
-# 6. AFRO + RAINBOW HEADBAND (爆炸头)
-# =============================================================================
-
-_AFRO_PUFFS_3D: list[tuple[float, float, float, float, int]] = [
-    # Ring 1 (lower crown around headband)
-    (-37.0, -39.0, 12.0, 10.2, 0),
-    (-26.0, -42.0, 26.0, 10.6, 1),
-    (-11.0, -44.0, 34.0, 10.8, 0),
-    (6.0, -44.0, 35.0, 10.8, 1),
-    (22.0, -42.0, 28.0, 10.5, 0),
-    (36.0, -39.0, 14.0, 10.2, 1),
-    (-35.0, -40.0, -14.0, 10.6, 0),
-    (35.0, -40.0, -14.0, 10.6, 1),
-    (-20.0, -44.0, -28.0, 11.0, 0),
-    (20.0, -44.0, -28.0, 11.0, 1),
-    (0.0, -46.0, -34.0, 11.2, 0),
-    # Ring 2 (mid lush curls)
-    (-28.0, -53.0, 8.0, 11.0, 1),
-    (-16.0, -56.0, 22.0, 11.2, 0),
-    (0.0, -58.0, 26.0, 11.5, 1),
-    (16.0, -56.0, 22.0, 11.2, 0),
-    (28.0, -53.0, 8.0, 11.0, 1),
-    (-22.0, -55.0, -16.0, 11.2, 0),
-    (22.0, -55.0, -16.0, 11.2, 1),
-    (0.0, -58.0, -24.0, 11.6, 0),
-    # Crown top puffs
-    (-12.0, -64.0, 6.0, 11.4, 0),
-    (12.0, -64.0, 6.0, 11.4, 1),
-    (0.0, -67.0, 0.0, 12.2, 0),
-    (-6.0, -65.0, -10.0, 11.0, 1),
-    (8.0, -65.0, -10.0, 11.0, 0),
-]
-
-
-def _draw_afro_puff(painter: QPainter, px: float, py: float, pr: float, variant: int, s: float) -> None:
-    col_hi = "#854D27" if variant == 0 else "#713F12"
-    g = QRadialGradient(QPointF(px - 2.6 * s, py - 3.0 * s), pr * 1.35)
-    g.setColorAt(0.0, _c(col_hi))
-    g.setColorAt(0.62, _c("#5C2D12"))
-    g.setColorAt(1.0, _c("#3F1D0B"))
-    painter.setPen(QPen(_c("#2C1205", 130), 0.7 * s))
-    painter.setBrush(QBrush(g))
-    painter.drawEllipse(QPointF(px, py), pr, pr * 0.93)
-    if variant == 0:
-        cpen = QPen(_c("#A16237", 140), 1.2 * s)
-        cpen.setCapStyle(Qt.PenCapStyle.RoundCap)
-        painter.setPen(cpen)
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.drawArc(QRectF(px - pr * 0.42, py - pr * 0.42, pr * 0.84, pr * 0.72), 35 * 16, 130 * 16)
-
-
-def _afro_back(painter: QPainter, pose: HeadPose3D) -> None:
-    s = pose.s
-    bounce = math.sin(pose.phase * 1.5) * 0.9
-    rim = _sample_rim(pose, radius=46.5, lat_side=1.24, arch_front=0.22, drop_back=0.10)
-    _draw_back_cap_shell(painter, pose, rim, inner_color="#2C1205", outer_color="#3F1D0B", apex_y=-55.0)
-    # Draw rear afro curls behind sphere
-    back_puffs = []
-    for x, y, z, r, v in _AFRO_PUFFS_3D:
-        px, py, pz = pose.proj(x, y + bounce, z)
-        if pz < -6.0:
-            back_puffs.append((pz, px, py, r * s, v))
-    back_puffs.sort(key=lambda t: t[0])
-    for _, px, py, pr, v in back_puffs:
-        _draw_afro_puff(painter, px, py, pr, v, s)
-
-
-def _afro_shadow(painter: QPainter, pose: HeadPose3D) -> None:
-    _draw_rim_cast_shadow(painter, pose, radius=45.8, lat_side=1.24, arch_front=0.22, strength=1.05)
-
-
-def _afro_front(painter: QPainter, pose: HeadPose3D) -> None:
-    s = pose.s
-    bounce = math.sin(pose.phase * 1.5) * 0.9
-
-    # Depth-sorted 3D afro curls sitting above & around the sphere!
-    front_puffs = []
-    for x, y, z, r, v in _AFRO_PUFFS_3D:
-        px, py, pz = pose.proj(x, y + bounce, z)
-        if pz >= -6.0:
-            dscale = max(0.88, min(1.08, 1.0 + pz * 0.0022))
-            front_puffs.append((pz, px, py, r * s * dscale, v))
-    front_puffs.sort(key=lambda t: t[0])
-    for _, px, py, pr, v in front_puffs:
-        _draw_afro_puff(painter, px, py, pr, v, s)
-
-    # 3-stripe knitted rainbow sweatband wrapping 3D tightly over Orbi's forehead!
-    for hex_col, l_top, l_bot in (
-        ("#EF4444", 0.98, 1.07),
-        ("#FACC15", 1.07, 1.16),
-        ("#06B6D4", 1.16, 1.25),
-    ):
-        strip = _band_strip_path(pose, radius=46.9, lat_top=l_top, lat_bot=l_bot, arch_front=0.22, drop_back=0.10)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(_c(hex_col, 248))
-        painter.drawPath(strip)
-
-    # Vertical knitted rib stitches rotating along the 3D rainbow band!
-    painter.setPen(QPen(QColor(0, 0, 0, 52), 0.9 * s))
-    for deg in range(10, 175, 11):
-        az = math.radians(deg)
-        p1x, p1y, p1z = pose.proj(*pose.rim_point(az, 47.1, 0.98, 0.22, 0.10))
-        p2x, p2y, p2z = pose.proj(*pose.rim_point(az, 47.1, 1.25, 0.22, 0.10))
-        if p1z > 0.0 and p2z > 0.0:
-            painter.drawLine(QPointF(p1x, p1y), QPointF(p2x, p2y))
-
-
-# =============================================================================
-# 7. PINEAPPLE HAT (菠萝帽)
-# =============================================================================
-
-def _pineapple_back(painter: QPainter, pose: HeadPose3D) -> None:
-    rim = _sample_rim(pose, radius=46.4, lat_side=1.24, arch_front=0.22, drop_back=0.12)
-    _draw_back_cap_shell(painter, pose, rim, inner_color="#713F12", outer_color="#CA8A04", apex_y=-58.0)
-
-
-def _pineapple_shadow(painter: QPainter, pose: HeadPose3D) -> None:
-    _draw_rim_cast_shadow(painter, pose, radius=45.6, lat_side=1.24, arch_front=0.22, strength=0.95)
-
-
-def _pineapple_front(painter: QPainter, pose: HeadPose3D) -> None:
-    s = pose.s
-    # 3D spiky emerald pineapple leaf crown (depth-sorted!)
-    leaf_sway = pose.sway * 5.0 + math.sin(pose.phase * 1.5) * 1.8
-    leaves_3d = [
-        (-15.0, -56.0, -6.0, -27.0 + leaf_sway * 0.5, -75.0, -8.0, -5.0, -59.0, -4.0, "#15803D"),
-        (15.0, -56.0, -6.0, 27.0 + leaf_sway * 0.5, -75.0, -8.0, 5.0, -59.0, -4.0, "#15803D"),
-        (-10.0, -58.0, 2.0, -15.0 + leaf_sway * 0.8, -82.0, 4.0, 0.0, -61.0, 2.0, "#22C55E"),
-        (10.0, -58.0, 2.0, 15.0 + leaf_sway * 0.8, -82.0, 4.0, 0.0, -61.0, 2.0, "#22C55E"),
-        (-6.0, -59.0, 6.0, 0.0 + leaf_sway, -86.0, 8.0, 6.0, -59.0, 6.0, "#4ADE80"),
-    ]
-    for x1, y1, z1, tx, ty, tz, x2, y2, z2, col in leaves_3d:
-        p1 = pose.pt(x1, y1, z1)
-        pt = pose.pt(tx, ty, tz)
-        p2 = pose.pt(x2, y2, z2)
-        c1 = pose.pt((x1 + tx) * 0.52, (y1 + ty) * 0.5, (z1 + tz) * 0.5)
-        c2 = pose.pt((x2 + tx) * 0.48, (y2 + ty) * 0.5, (z2 + tz) * 0.5)
-        leaf = QPainterPath()
-        leaf.moveTo(p1)
-        leaf.quadTo(c1, pt)
-        leaf.quadTo(c2, p2)
-        leaf.closeSubpath()
-        painter.setPen(QPen(_c("#14532D", 165), 0.9 * s))
-        painter.setBrush(_c(col))
-        painter.drawPath(leaf)
-
-    # Golden knitted pineapple dome hugging the sphere
-    rim = _sample_rim(pose, radius=46.4, lat_side=1.24, arch_front=0.22, drop_back=0.12)
-    front_rim, _ = _extract_front_rim_arc(rim)
-    slices = [
-        (-28.0, 43.2),
-        (-38.0, 38.5),
-        (-48.0, 30.8),
-        (-56.5, 20.5),
-        (-62.0, 9.5),
-    ]
-    dome = _dome_silhouette_path(pose, front_rim, slices, (0.0, -64.0, 0.0))
-    hl_pt = pose.pt(-12.0, -55.0, 20.0)
-    pgrad = QRadialGradient(hl_pt, 54.0 * s)
-    pgrad.setColorAt(0.0, _c("#FEF08A"))
-    pgrad.setColorAt(0.48, _c("#FACC15"))
-    pgrad.setColorAt(1.0, _c("#CA8A04"))
-    painter.setPen(QPen(_c("#A16207", 170), 1.0 * s))
-    painter.setBrush(QBrush(pgrad))
-    painter.drawPath(dome)
-
-    # True 3D spiral diagonal pineapple crosshatch stitches wrapping around the dome!
-    painter.save()
-    painter.setClipPath(dome)
-    grid_pen = QPen(_c("#B45309", 130), 1.15 * s)
-    painter.setPen(grid_pen)
-    painter.setBrush(Qt.BrushStyle.NoBrush)
-    for start_deg in range(0, 360, 28):
-        for direction in (-1, 1):
-            sp = QPainterPath()
-            started = False
-            for k in range(10):
-                t = k / 9.0
-                lat = 1.18 * (1.0 - t) + 0.14 * t
-                az = math.radians(start_deg + direction * t * 72.0)
-                r_dome = 45.8 * math.sin(lat)
-                y_dome = -24.0 - 40.5 * math.cos(lat)
-                px, py, pz = pose.proj(r_dome * math.cos(az), y_dome, r_dome * math.sin(az))
-                if pz > -6.0:
-                    if not started:
-                        sp.moveTo(px, py)
-                        started = True
-                    else:
-                        sp.lineTo(px, py)
-                else:
-                    started = False
-            painter.drawPath(sp)
-    painter.restore()
-
-    # Chunky 3D-wrapped knitted ribbed golden cuff
-    cuff = _band_strip_path(pose, radius=47.0, lat_top=1.08, lat_bot=1.25, arch_front=0.22, drop_back=0.12)
-    cgrad = QLinearGradient(-44.0 * s, -28.0 * s, 44.0 * s, -22.0 * s)
-    cgrad.setColorAt(0.0, _c("#D97706"))
-    cgrad.setColorAt(0.42, _c("#FDE047"))
-    cgrad.setColorAt(1.0, _c("#A16207"))
-    painter.setPen(QPen(_c("#92400E", 155), 0.9 * s))
-    painter.setBrush(QBrush(cgrad))
-    painter.drawPath(cuff)
-
-    painter.setPen(QPen(_c("#92400E", 105), 0.95 * s))
-    for deg in range(14, 170, 12):
-        az = math.radians(deg)
-        p1x, p1y, p1z = pose.proj(*pose.rim_point(az, 47.2, 1.08, 0.22, 0.12))
-        p2x, p2y, p2z = pose.proj(*pose.rim_point(az, 47.2, 1.25, 0.22, 0.12))
-        if p1z > 0.0 and p2z > 0.0:
-            painter.drawLine(QPointF(p1x, p1y), QPointF(p2x, p2y))
-
-
-# =============================================================================
 # 8. SPROUT CHICK / "蒜鸟" PLUSH HOOD (蒜鸟帽)
 # =============================================================================
 
@@ -1498,252 +581,6 @@ def _sprout_chick_front(painter: QPainter, pose: HeadPose3D) -> None:
     painter.setPen(QPen(_c("#C2410C", 165), 0.8 * s))
     painter.setBrush(QBrush(bgrad))
     painter.drawPath(beak)
-
-
-# =============================================================================
-# 9. MINI ROYAL CROWN (小皇冠)
-# =============================================================================
-
-def _crown_back(painter: QPainter, pose: HeadPose3D) -> None:
-    s = pose.s
-    # Draw rear crown points (z < 0) behind the crimson velvet cushion!
-    r_base = 24.5
-    r_top = 28.5
-    y_bot = -37.0
-    y_val = -47.5
-    y_peak = -63.0
-    num_pts = 5
-    for k in range(num_pts):
-        az_peak = math.radians(90 + k * (360 / num_pts))
-        az_l = az_peak - math.radians(36)
-        az_r = az_peak + math.radians(36)
-        _, _, pz = pose.proj(r_top * math.cos(az_peak), y_peak, r_top * math.sin(az_peak))
-        if pz < 0.0:
-            p = QPainterPath()
-            p.moveTo(pose.pt(r_base * math.cos(az_l), y_bot, r_base * math.sin(az_l)))
-            p.lineTo(pose.pt(r_base * math.cos(az_l), y_val, r_base * math.sin(az_l)))
-            p.lineTo(pose.pt(r_top * math.cos(az_peak), y_peak, r_top * math.sin(az_peak)))
-            p.lineTo(pose.pt(r_base * math.cos(az_r), y_val, r_base * math.sin(az_r)))
-            p.lineTo(pose.pt(r_base * math.cos(az_r), y_bot, r_base * math.sin(az_r)))
-            p.closeSubpath()
-            painter.setPen(QPen(_c("#78350F", 160), 0.9 * s))
-            painter.setBrush(_c("#B45309"))
-            painter.drawPath(p)
-
-
-def _crown_shadow(painter: QPainter, pose: HeadPose3D) -> None:
-    _draw_rim_cast_shadow(painter, pose, radius=44.5, lat_side=0.64, arch_front=0.0, drop_back=0.0, strength=0.95)
-
-
-def _crown_front(painter: QPainter, pose: HeadPose3D) -> None:
-    s = pose.s
-    r_base = 24.5
-    r_top = 28.5
-    y_bot = -37.0
-    y_val = -47.5
-    y_peak = -63.0
-
-    # Inner royal-crimson velvet dome cushion inside the circular crown ring
-    vc_ring = []
-    for i in range(32):
-        az = (i / 32) * math.tau
-        px, py, pz = pose.proj(21.0 * math.cos(az), y_bot - 2.0, 21.0 * math.sin(az))
-        vc_ring.append((px, py, pz, az))
-    vf, _ = _extract_front_rim_arc(vc_ring)
-    velvet = _dome_silhouette_path(pose, vf, [(-45.0, 19.5), (-52.0, 15.0), (-56.0, 8.0)], (0.0, -57.5, 0.0))
-    vgrad = QRadialGradient(pose.pt(-6.0, -52.0, 10.0), 26.0 * s)
-    vgrad.setColorAt(0.0, _c("#F43F5E"))
-    vgrad.setColorAt(1.0, _c("#881337"))
-    painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(QBrush(vgrad))
-    painter.drawPath(velvet)
-
-    # All 5 royal 3D crown prongs depth-sorted so front prongs cleanly overlap rear ones!
-    num_pts = 5
-    prongs = []
-    for k in range(num_pts):
-        az_peak = math.radians(90 + k * (360 / num_pts))
-        _, _, pz = pose.proj(r_top * math.cos(az_peak), y_peak, r_top * math.sin(az_peak))
-        if pz >= -4.0:
-            prongs.append((pz, k, az_peak))
-    prongs.sort(key=lambda t: t[0])
-
-    # Build continuous curved front band + spikes
-    gold = QLinearGradient(-26.0 * s, -62.0 * s, 26.0 * s, -34.0 * s)
-    gold.setColorAt(0.0, _c("#D97706"))
-    gold.setColorAt(0.28, _c("#FEF08A"))
-    gold.setColorAt(0.55, _c("#F59E0B"))
-    gold.setColorAt(0.82, _c("#FDE047"))
-    gold.setColorAt(1.0, _c("#B45309"))
-
-    for pz, k, az_peak in prongs:
-        az_l = az_peak - math.radians(38)
-        az_r = az_peak + math.radians(38)
-        peak_h = y_peak - (3.5 if k == 0 else 0.0)
-        p = QPainterPath()
-        p.moveTo(pose.pt(r_base * math.cos(az_l), y_bot, r_base * math.sin(az_l)))
-        p.lineTo(pose.pt(r_base * math.cos(az_l), y_val, r_base * math.sin(az_l)))
-        p.lineTo(pose.pt(r_top * math.cos(az_peak), peak_h, r_top * math.sin(az_peak)))
-        p.lineTo(pose.pt(r_base * math.cos(az_r), y_val, r_base * math.sin(az_r)))
-        p.lineTo(pose.pt(r_base * math.cos(az_r), y_bot, r_base * math.sin(az_r)))
-        p.closeSubpath()
-        painter.setPen(QPen(_c("#92400E", 190), 1.0 * s))
-        painter.setBrush(QBrush(gold))
-        painter.drawPath(p)
-
-        # Golden finial orb on each peak
-        ox, oy, _ = pose.proj(r_top * math.cos(az_peak), peak_h - 1.5, r_top * math.sin(az_peak))
-        r_orb = (3.6 if k == 0 else 2.9) * s
-        og = QRadialGradient(QPointF(ox - 0.9 * s, oy - 1.0 * s), r_orb * 1.6)
-        og.setColorAt(0.0, _c("#FFFFFF"))
-        og.setColorAt(0.45, _c("#FEF08A"))
-        og.setColorAt(1.0, _c("#B45309"))
-        painter.setPen(QPen(_c("#92400E", 165), 0.7 * s))
-        painter.setBrush(QBrush(og))
-        painter.drawEllipse(QPointF(ox, oy), r_orb, r_orb)
-
-    # Smooth continuous circular gold lower band hugging Orbi's upper crown!
-    band_bot = [(pose.proj(r_base * math.cos(i * math.tau / 40), y_bot, r_base * math.sin(i * math.tau / 40)) + (0.0,)) for i in range(40)]
-    band_top = [(pose.proj((r_base + 0.5) * math.cos(i * math.tau / 40), y_bot - 8.5, (r_base + 0.5) * math.sin(i * math.tau / 40)) + (0.0,)) for i in range(40)]
-    fb, _ = _extract_front_rim_arc(band_bot)
-    ft, _ = _extract_front_rim_arc(band_top)
-    band = QPainterPath()
-    band.moveTo(fb[0][0], fb[0][1])
-    for px, py in fb[1:]:
-        band.lineTo(px, py)
-    for px, py in reversed(ft):
-        band.lineTo(px, py)
-    band.closeSubpath()
-    painter.setPen(QPen(_c("#92400E", 185), 0.9 * s))
-    painter.setBrush(QBrush(gold))
-    painter.drawPath(band)
-
-    # Animated metallic shimmer sweep across band
-    glint_x = (((pose.phase * 0.55) % 2.2) - 1.1) * 32.0 * s
-    painter.save()
-    painter.setClipPath(band)
-    painter.setPen(QPen(QColor(255, 255, 255, 125), 4.0 * s))
-    painter.drawLine(QPointF(glint_x - 8.0 * s, -52.0 * s), QPointF(glint_x + 8.0 * s, -30.0 * s))
-    painter.restore()
-
-    # Sparkling 3D gemstones orbiting around the circular crown band!
-    for deg, gr, c_hi, c_lo in (
-        (45, 2.6, "#67E8F9", "#0284C7"),
-        (90, 3.4, "#FDA4AF", "#E11D48"),
-        (135, 2.6, "#67E8F9", "#0284C7"),
-        (0, 2.4, "#A7F3D0", "#059669"),
-        (180, 2.4, "#A7F3D0", "#059669"),
-    ):
-        az = math.radians(deg)
-        gx, gy, gz = pose.proj((r_base + 1.0) * math.cos(az), y_bot - 4.2, (r_base + 1.0) * math.sin(az))
-        if gz > 2.0:
-            jg = QRadialGradient(QPointF(gx - 0.7 * s, gy - 0.8 * s), gr * 1.5 * s)
-            jg.setColorAt(0.0, _c("#FFFFFF"))
-            jg.setColorAt(0.45, _c(c_hi))
-            jg.setColorAt(1.0, _c(c_lo))
-            painter.setPen(QPen(_c("#78350F", 165), 0.8 * s))
-            painter.setBrush(QBrush(jg))
-            painter.drawEllipse(QPointF(gx, gy), gr * s, gr * s)
-
-
-# =============================================================================
-# 10. ARTIST BERET (画家帽)
-# =============================================================================
-
-def _beret_pose(pose: HeadPose3D) -> tuple[float, float]:
-    """Subtle permanent French jaunty slant (+10 deg right) for the beret."""
-    return 6.5, 0.16
-
-
-def _beret_back(painter: QPainter, pose: HeadPose3D) -> None:
-    rim = _sample_rim(pose, radius=46.0, lat_side=1.18, arch_front=0.20, drop_back=0.14)
-    _draw_back_cap_shell(painter, pose, rim, inner_color="#3B0414", outer_color="#6B0B26", apex_y=-54.0)
-
-
-def _beret_shadow(painter: QPainter, pose: HeadPose3D) -> None:
-    _draw_rim_cast_shadow(painter, pose, radius=45.4, lat_side=1.18, arch_front=0.20, strength=1.05)
-
-
-def _beret_front(painter: QPainter, pose: HeadPose3D) -> None:
-    s = pose.s
-    # Snug dark bordeaux headband hugging the sphere
-    rim_band = _band_strip_path(pose, radius=46.4, lat_top=1.08, lat_bot=1.18, arch_front=0.20, drop_back=0.14)
-    painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(_c("#4C0519"))
-    painter.drawPath(rim_band)
-
-    # Asymmetric plump draped French felt crown rotating in 3D!
-    # Built as a tilted & slightly right-draped oblate 3D spheroid sitting above the rim
-    drape_x = 7.0
-    drape_z = -2.0
-    rim = _sample_rim(pose, radius=46.4, lat_side=1.10, arch_front=0.20, drop_back=0.14)
-    front_rim, _ = _extract_front_rim_arc(rim)
-
-    left_side: list[tuple[float, float]] = []
-    right_side: list[tuple[float, float]] = []
-    beret_slices = [
-        (-31.0, 44.5, 2.5),
-        (-38.5, 51.0, 6.5),
-        (-46.0, 52.5, 8.0),
-        (-53.5, 44.5, 6.5),
-        (-59.0, 30.0, 4.5),
-        (-62.2, 14.5, 3.0),
-    ]
-    for y_val, r_val, x_off in beret_slices:
-        bl, br = (1e9, 0.0), (-1e9, 0.0)
-        for i in range(32):
-            az = (i / 32) * math.tau
-            # Subtle jaunty slant: right side droops slightly lower
-            slant_y = y_val + math.cos(az) * 3.8
-            px, py, _ = pose.proj(x_off + r_val * math.cos(az), slant_y, drape_z + r_val * math.sin(az))
-            if px < bl[0]:
-                bl = (px, py)
-            if px > br[0]:
-                br = (px, py)
-        left_side.append(bl)
-        right_side.append(br)
-
-    ax, ay, _ = pose.proj(drape_x * 0.45, -62.5, drape_z)
-    pts = list(front_rim) + right_side + [(ax, ay)] + list(reversed(left_side))
-    body = QPainterPath()
-    body.moveTo(pts[0][0], pts[0][1])
-    for px, py in pts[1:]:
-        body.lineTo(px, py)
-    body.closeSubpath()
-
-    hl_pt = pose.pt(-10.0, -54.0, 22.0)
-    felt = QRadialGradient(hl_pt, 62.0 * s)
-    felt.setColorAt(0.0, _c("#E11D48"))
-    felt.setColorAt(0.45, _c("#9F1239"))
-    felt.setColorAt(1.0, _c("#4C0519"))
-    painter.setPen(QPen(_c("#4C0519", 185), 1.0 * s))
-    painter.setBrush(QBrush(felt))
-    painter.drawPath(body)
-
-    # Soft velvet fold highlight following 3D surface
-    fold = QPainterPath()
-    f1 = pose.pt(-24.0, -47.0, 36.0)
-    f2 = pose.pt(-2.0, -55.0, 34.0)
-    f3 = pose.pt(26.0, -47.0, 30.0)
-    fold.moveTo(f1)
-    fold.quadTo(f2, f3)
-    fpen = QPen(_c("#FDA4AF", 72), 2.8 * s)
-    fpen.setCapStyle(Qt.PenCapStyle.RoundCap)
-    painter.setPen(fpen)
-    painter.setBrush(Qt.BrushStyle.NoBrush)
-    painter.drawPath(fold)
-
-    # Cute little curved beret stem on top in 3D
-    st0 = pose.pt(3.0, -61.5, -1.0)
-    st1 = pose.pt(5.5, -68.5, -1.5)
-    st2 = pose.pt(10.5, -68.0, -1.5)
-    stem = QPainterPath()
-    stem.moveTo(st0)
-    stem.quadTo(st1, st2)
-    spen = QPen(_c("#881337"), 3.0 * s)
-    spen.setCapStyle(Qt.PenCapStyle.RoundCap)
-    painter.setPen(spen)
-    painter.drawPath(stem)
 
 
 # =============================================================================
@@ -2748,25 +1585,1304 @@ def _christmas_front(painter: QPainter, pose: HeadPose3D) -> None:
 
 
 # =============================================================================
+# 7. USHANKA / LEI FENG HAT (雷锋帽 — olive twill + brown sherpa + red star)
+# =============================================================================
+
+def _draw_ushanka_earflap(painter: QPainter, pose: HeadPose3D, side: int) -> None:
+    """Draped side earflap with olive-green outer twill, brown sherpa lining, and dangling tie cord."""
+    s = pose.s
+    sway = pose.sway * 3.0 + math.sin(pose.phase * 1.4 + side) * 1.1
+
+    # Olive-green outer backing flap curving down and flaring gently outward
+    p0 = pose.pt(side * 42.0, -21.0, 12.0)
+    p1 = pose.pt(side * 50.5, -2.0, 10.0)
+    p2 = pose.pt(side * 65.0 + sway * 0.4, 21.5, 6.0)
+    p3 = pose.pt(side * 61.5 + sway * 0.5, 30.0, 9.0)
+    p4 = pose.pt(side * 45.0 + sway * 0.3, 25.5, 16.0)
+    p5 = pose.pt(side * 39.5, 6.0, 18.0)
+
+    flap = QPainterPath()
+    flap.moveTo(p0)
+    flap.cubicTo(p1, p2, p3)
+    flap.quadTo(p4, p5)
+    flap.closeSubpath()
+
+    og = QLinearGradient(p0, p3)
+    og.setColorAt(0.0, _c("#68845A"))
+    og.setColorAt(0.55, _c("#4E6842"))
+    og.setColorAt(1.0, _c("#374C2E"))
+    painter.setPen(QPen(_c("#2C3D24", 190), 1.0 * s))
+    painter.setBrush(QBrush(og))
+    painter.drawPath(flap)
+
+    # Thick brown sherpa fleece inner lining along the forward/lower side of the flap
+    f0 = pose.pt(side * 40.5, -17.0, 16.0)
+    f1 = pose.pt(side * 45.5, 1.0, 16.5)
+    f2 = pose.pt(side * 58.0 + sway * 0.4, 22.0, 13.0)
+    f3 = pose.pt(side * 55.0 + sway * 0.45, 29.0, 15.0)
+    f4 = pose.pt(side * 42.5 + sway * 0.25, 22.5, 21.0)
+    f5 = pose.pt(side * 37.5, 4.0, 21.5)
+
+    fur = QPainterPath()
+    fur.moveTo(f0)
+    fur.cubicTo(f1, f2, f3)
+    fur.quadTo(f4, f5)
+    fur.closeSubpath()
+
+    fg = QLinearGradient(f0, f3)
+    fg.setColorAt(0.0, _c("#965E40"))
+    fg.setColorAt(0.5, _c("#74442B"))
+    fg.setColorAt(1.0, _c("#4F2C19"))
+    painter.setPen(QPen(_c("#422312", 160), 0.8 * s))
+    painter.setBrush(QBrush(fg))
+    painter.drawPath(fur)
+
+    # Scalloped sherpa fleece puffs along flap edge
+    painter.setPen(Qt.PenStyle.NoPen)
+    for frac in (0.18, 0.42, 0.66, 0.88):
+        fx = side * (41.0 + frac * 17.0) + sway * 0.35 * frac
+        fy = -12.0 + frac * 39.0
+        fz = 18.0 - frac * 3.0
+        px, py, _ = pose.proj(fx, fy, fz)
+        painter.setBrush(_c("#8A5438", 230))
+        painter.drawEllipse(QPointF(px, py), 3.4 * s, 3.0 * s)
+
+    # Playful olive fabric tie-cord trailing out from earflap tip
+    c0 = pose.pt(side * 60.5 + sway * 0.45, 27.5, 8.0)
+    c1 = pose.pt(side * 71.0 + sway * 0.8, 32.5, 6.0)
+    c2 = pose.pt(side * 78.5 + sway * 1.1, 29.0, 5.0)
+    cord = QPainterPath()
+    cord.moveTo(c0)
+    cord.quadTo(c1, c2)
+    cpen = QPen(_c("#567049"), 2.4 * s)
+    cpen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    painter.setPen(cpen)
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    painter.drawPath(cord)
+    painter.setPen(QPen(_c("#84A173", 140), 0.8 * s))
+    painter.drawPath(cord)
+
+
+def _ushanka_back(painter: QPainter, pose: HeadPose3D) -> None:
+    rim = _sample_rim(pose, radius=46.6, lat_side=1.18, arch_front=0.22, drop_back=0.14)
+    _draw_back_cap_shell(painter, pose, rim, inner_color="#2D3D26", outer_color="#49613D", apex_y=-58.0)
+    for side in (-1, 1):
+        _, _, ez = pose.proj(side * 54.0, 12.0, 8.0)
+        if ez < -2.0:
+            _draw_ushanka_earflap(painter, pose, side)
+
+
+def _ushanka_shadow(painter: QPainter, pose: HeadPose3D) -> None:
+    _draw_rim_cast_shadow(painter, pose, radius=46.0, lat_side=1.18, arch_front=0.22, strength=1.15)
+
+
+def _ushanka_front(painter: QPainter, pose: HeadPose3D) -> None:
+    s = pose.s
+
+    # 1. Olive-green twill rounded cap dome hugging upper hemisphere
+    rim = _sample_rim(pose, radius=46.8, lat_side=1.16, arch_front=0.22, drop_back=0.14)
+    front_rim, _ = _extract_front_rim_arc(rim)
+    slices = [
+        (-28.0, 44.2),
+        (-38.0, 41.5),
+        (-47.5, 35.0),
+        (-55.0, 24.5),
+        (-59.5, 11.5),
+    ]
+    dome = _dome_silhouette_path(pose, front_rim, slices, (0.0, -61.0, -1.0))
+    dg = QRadialGradient(pose.pt(-14.0, -52.0, 22.0), 66.0 * s)
+    dg.setColorAt(0.0, _c("#7B986A"))
+    dg.setColorAt(0.45, _c("#5A754C"))
+    dg.setColorAt(1.0, _c("#394E30"))
+    painter.setPen(QPen(_c("#2C3E24", 185), 1.0 * s))
+    painter.setBrush(QBrush(dg))
+    painter.drawPath(dome)
+
+    # Quilted radial twill crown seam lines
+    seam_pen = QPen(_c("#33472A", 145), 1.2 * s)
+    painter.setPen(seam_pen)
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    apex = pose.pt(0.0, -60.5, -1.0)
+    for deg in (32, 72, 108, 148):
+        az = math.radians(deg)
+        mid = pose.pt(32.0 * math.cos(az), -46.0, 32.0 * math.sin(az))
+        bot = pose.pt(*pose.rim_point(az, 46.8, 1.10, 0.22, 0.14))
+        sp = QPainterPath()
+        sp.moveTo(apex)
+        sp.quadTo(mid, bot)
+        painter.drawPath(sp)
+
+    # 2. Draped side ear flaps (drawn in front if z >= -2)
+    for side in (-1, 1):
+        _, _, ez = pose.proj(side * 54.0, 12.0, 8.0)
+        if ez >= -2.0:
+            _draw_ushanka_earflap(painter, pose, side)
+
+    # 3. Thick curved rectangular brown sherpa fleece front visor panel!
+    top_arc: list[tuple[float, float]] = []
+    bot_arc: list[tuple[float, float]] = []
+    for i in range(25):
+        frac = i / 24.0
+        az = math.radians(34.0 + frac * 112.0)
+        # Boxy rounded corners at left/right edges of the front fleece flap (exact Image 1 look)
+        corner = math.sin(frac * math.pi) ** 0.28
+        lat_t = 0.62 + (1.0 - corner) * 0.10
+        lat_b = 1.15 - (1.0 - corner) * 0.04
+        tx, ty, _ = pose.proj(*pose.rim_point(az, 51.2, lat_t, 0.16, 0.10))
+        bx, by, _ = pose.proj(*pose.rim_point(az, 50.8, lat_b, 0.21, 0.10))
+        top_arc.append((tx, ty))
+        bot_arc.append((bx, by))
+
+    visor = QPainterPath()
+    visor.moveTo(bot_arc[0][0], bot_arc[0][1])
+    for px, py in bot_arc[1:]:
+        visor.lineTo(px, py)
+    for px, py in reversed(top_arc):
+        visor.lineTo(px, py)
+    visor.closeSubpath()
+
+    vg = QRadialGradient(pose.pt(-10.0, -40.0, 44.0), 56.0 * s)
+    vg.setColorAt(0.0, _c("#A66B4B"))
+    vg.setColorAt(0.45, _c("#7D4A30"))
+    vg.setColorAt(0.85, _c("#5D341F"))
+    vg.setColorAt(1.0, _c("#442312"))
+    painter.setPen(QPen(_c("#3B1E0F", 180), 1.0 * s))
+    painter.setBrush(QBrush(vg))
+    painter.drawPath(visor)
+
+    # Fluffy sherpa scallops along visor top, bottom & side edges
+    painter.setPen(Qt.PenStyle.NoPen)
+    for idx in range(0, len(top_arc), 2):
+        painter.setBrush(_c("#965E40", 230))
+        painter.drawEllipse(QPointF(top_arc[idx][0], top_arc[idx][1]), 3.5 * s, 2.8 * s)
+        painter.setBrush(_c("#6C3E26", 225))
+        painter.drawEllipse(QPointF(bot_arc[idx][0], bot_arc[idx][1]), 3.4 * s, 2.7 * s)
+    for frac in (0.25, 0.50, 0.75):
+        for end_i in (0, -1):
+            ex = top_arc[end_i][0] * (1.0 - frac) + bot_arc[end_i][0] * frac
+            ey = top_arc[end_i][1] * (1.0 - frac) + bot_arc[end_i][1] * frac
+            painter.setBrush(_c("#7B492F", 225))
+            painter.drawEllipse(QPointF(ex, ey), 3.3 * s, 3.0 * s)
+
+    # Subtle woolly fleece curl speckles inside the brown sherpa panel
+    for deg_f, lat_f, light in (
+        (52, 0.90, True),
+        (68, 0.82, False),
+        (78, 1.03, True),
+        (102, 0.84, False),
+        (114, 1.02, True),
+        (128, 0.91, False),
+        (60, 1.04, False),
+        (122, 0.82, True),
+    ):
+        px, py, pz = pose.proj(*pose.rim_point(math.radians(deg_f), 51.2, lat_f, 0.19, 0.10))
+        if pz > 6.0:
+            painter.setBrush(_c("#B87B5A" if light else "#4A2715", 105))
+            painter.drawEllipse(QPointF(px, py), 2.1 * s, 1.6 * s)
+
+    # 4. Glossy faceted 3D Crimson Red 5-Pointed Star centered on front fleece!
+    sx, sy, sz = pose.proj(0.0, -37.2, 46.8)
+    if sz > 8.0:
+        r_out = 8.4 * s
+        r_in = 3.5 * s
+        # Subtle cast shadow onto brown fleece
+        shad_poly = QPolygonF()
+        for k in range(10):
+            ang = -math.pi * 0.5 + k * (math.pi / 5.0)
+            rr = r_out if k % 2 == 0 else r_in
+            shad_poly.append(QPointF(sx + 0.9 * s + math.cos(ang) * rr, sy + 1.5 * s + math.sin(ang) * rr))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(25, 8, 5, 130))
+        painter.drawPolygon(shad_poly)
+
+        # Faceted 3D star triangles (alternating sunlit crimson & deep ruby facets)
+        pts_star: list[QPointF] = []
+        for k in range(10):
+            ang = -math.pi * 0.5 + k * (math.pi / 5.0)
+            rr = r_out if k % 2 == 0 else r_in
+            pts_star.append(QPointF(sx + math.cos(ang) * rr, sy + math.sin(ang) * rr))
+
+        center_pt = QPointF(sx, sy)
+        for k in range(10):
+            tri = QPolygonF([center_pt, pts_star[k], pts_star[(k + 1) % 10]])
+            is_lit = k in (0, 1, 8, 9, 2)
+            col = "#FF4254" if k in (9, 0) else ("#E11D2E" if is_lit else "#9F111E")
+            painter.setBrush(_c(col))
+            painter.drawPolygon(tri)
+
+        # Crisp metallic red bevel outline & center specular star glint
+        painter.setPen(QPen(_c("#7F0A15", 200), 0.75 * s))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawPolygon(QPolygonF(pts_star))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(_c("#FFE4E6", 200))
+        painter.drawEllipse(QPointF(sx - 1.2 * s, sy - 1.6 * s), 1.5 * s, 1.1 * s)
+
+
+# =============================================================================
+# 8. LADY LIBERTY CROWN + TORCH (自由女神 — verdigris bronze, bow & glowing torch)
+# =============================================================================
+
+def _draw_liberty_torch(painter: QPainter, pose: HeadPose3D) -> None:
+    """Sculpted oxidized-bronze left arm holding up the Statue of Liberty glowing torch."""
+    s = pose.s
+    sway = pose.sway * 2.5
+    flicker = math.sin(pose.phase * 5.2) * 1.4
+
+    # Draped verdigris sleeve & forearm extending from left flank
+    arm = QPainterPath()
+    arm.moveTo(pose.pt(-42.0, 22.0, 8.0))
+    arm.cubicTo(pose.pt(-52.0, 26.0, 12.0), pose.pt(-59.0, 24.0, 15.0), pose.pt(-60.5 + sway * 0.3, 12.0, 17.0))
+    arm.lineTo(pose.pt(-52.5 + sway * 0.25, 11.0, 16.0))
+    arm.quadTo(pose.pt(-48.5, 17.0, 12.0), pose.pt(-42.0, 14.0, 8.0))
+    arm.closeSubpath()
+    ag = QLinearGradient(pose.pt(-60.0, 10.0, 16.0), pose.pt(-42.0, 24.0, 10.0))
+    ag.setColorAt(0.0, _c("#4E8875"))
+    ag.setColorAt(0.55, _c("#2F5E50"))
+    ag.setColorAt(1.0, _c("#1A382E"))
+    painter.setPen(QPen(_c("#12261F", 185), 0.9 * s))
+    painter.setBrush(QBrush(ag))
+    painter.drawPath(arm)
+
+    # Fluted bronze torch handle rising straight up through the hand
+    tx_base = -58.5 + sway * 0.35
+    h0 = pose.pt(tx_base - 3.6, 16.0, 18.0)
+    h1 = pose.pt(tx_base + 3.6, 16.0, 18.0)
+    h2 = pose.pt(tx_base + 5.2, -16.0, 18.5)
+    h3 = pose.pt(tx_base - 5.2, -16.0, 18.5)
+    handle = QPolygonF([h0, h1, h2, h3])
+    hg = QLinearGradient(h3, h2)
+    hg.setColorAt(0.0, _c("#589480"))
+    hg.setColorAt(0.45, _c("#316152"))
+    hg.setColorAt(1.0, _c("#1A382F"))
+    painter.setPen(QPen(_c("#11261F", 190), 0.9 * s))
+    painter.setBrush(QBrush(hg))
+    painter.drawPolygon(handle)
+
+    # Sculpted bronze fingers gripping the torch shaft
+    for fy in (2.5, 6.2, 9.8):
+        fp = pose.pt(tx_base - 1.0, fy, 20.5)
+        painter.setPen(QPen(_c("#132821", 180), 0.7 * s))
+        painter.setBrush(_c("#427766"))
+        painter.drawRoundedRect(QRectF(fp.x() - 4.4 * s, fp.y() - 1.5 * s, 8.8 * s, 3.0 * s), 1.4 * s, 1.4 * s)
+
+    # Flared ornate torch gallery cup
+    c_l1 = pose.pt(tx_base - 9.2, -23.5, 19.0)
+    c_r1 = pose.pt(tx_base + 9.2, -23.5, 19.0)
+    c_r2 = pose.pt(tx_base + 6.4, -14.5, 18.5)
+    c_l2 = pose.pt(tx_base - 6.4, -14.5, 18.5)
+    cup = QPolygonF([c_l1, c_r1, c_r2, c_l2])
+    cg = QLinearGradient(c_l1, c_r1)
+    cg.setColorAt(0.0, _c("#5A9783"))
+    cg.setColorAt(0.5, _c("#326455"))
+    cg.setColorAt(1.0, _c("#1B3B31"))
+    painter.setPen(QPen(_c("#122720", 190), 0.95 * s))
+    painter.setBrush(QBrush(cg))
+    painter.drawPolygon(cup)
+
+    # Top torch rim collar
+    rim_c = pose.pt(tx_base, -23.8, 19.5)
+    painter.setBrush(_c("#4D8774"))
+    painter.drawRoundedRect(QRectF(rim_c.x() - 9.8 * s, rim_c.y() - 2.2 * s, 19.6 * s, 4.2 * s), 2.0 * s, 2.0 * s)
+
+    # Warm ambient glow halo behind the sculpted golden flame
+    fc = pose.pt(tx_base, -34.5, 19.0)
+    halo = QRadialGradient(fc, 19.0 * s)
+    halo.setColorAt(0.0, QColor(253, 224, 71, 130))
+    halo.setColorAt(0.55, QColor(245, 158, 11, 55))
+    halo.setColorAt(1.0, QColor(245, 158, 11, 0))
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(QBrush(halo))
+    painter.drawEllipse(fc, 18.5 * s, 21.0 * s)
+
+    # Sculpted golden torch flame (matches Image 2's golden flame silhouette!)
+    f_bot_l = pose.pt(tx_base - 7.4, -24.5, 19.2)
+    f_bot_r = pose.pt(tx_base + 7.4, -24.5, 19.2)
+    f_mid_l = pose.pt(tx_base - 9.5, -34.5, 19.2)
+    f_mid_r = pose.pt(tx_base + 9.2, -33.5, 19.2)
+    f_tip = pose.pt(tx_base - 1.2 + flicker * 0.7, -48.5 - abs(flicker) * 0.4, 19.2)
+
+    flame = QPainterPath()
+    flame.moveTo(f_bot_l)
+    flame.cubicTo(f_mid_l, pose.pt(tx_base - 6.0, -42.5, 19.2), f_tip)
+    flame.cubicTo(pose.pt(tx_base + 5.5, -42.5, 19.2), f_mid_r, f_bot_r)
+    flame.closeSubpath()
+
+    fl_g = QRadialGradient(pose.pt(tx_base - 1.0, -32.0, 19.5), 18.0 * s)
+    fl_g.setColorAt(0.0, _c("#FFFBEB"))
+    fl_g.setColorAt(0.35, _c("#FDE047"))
+    fl_g.setColorAt(0.75, _c("#F59E0B"))
+    fl_g.setColorAt(1.0, _c("#B45309"))
+    painter.setPen(QPen(_c("#92400E", 165), 0.85 * s))
+    painter.setBrush(QBrush(fl_g))
+    painter.drawPath(flame)
+
+    # Inner bright flame tongue
+    inner = QPainterPath()
+    inner.moveTo(pose.pt(tx_base - 3.6, -26.0, 19.5))
+    inner.quadTo(pose.pt(tx_base - 4.2, -35.0, 19.5), pose.pt(tx_base - 0.6 + flicker * 0.4, -41.5, 19.5))
+    inner.quadTo(pose.pt(tx_base + 4.0, -34.0, 19.5), pose.pt(tx_base + 3.6, -26.0, 19.5))
+    inner.closeSubpath()
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(_c("#FEF9C3", 190))
+    painter.drawPath(inner)
+
+
+def _liberty_back(painter: QPainter, pose: HeadPose3D) -> None:
+    rim = _sample_rim(pose, radius=46.6, lat_side=1.18, arch_front=0.22, drop_back=0.14)
+    _draw_back_cap_shell(painter, pose, rim, inner_color="#11241D", outer_color="#23483C", apex_y=-54.0)
+    _, _, tz = pose.proj(-58.0, -5.0, 16.0)
+    if tz < -2.0:
+        _draw_liberty_torch(painter, pose)
+
+
+def _liberty_shadow(painter: QPainter, pose: HeadPose3D) -> None:
+    _draw_rim_cast_shadow(painter, pose, radius=46.0, lat_side=1.18, arch_front=0.22, strength=1.15)
+
+
+def _liberty_front(painter: QPainter, pose: HeadPose3D) -> None:
+    s = pose.s
+
+    # 1. Seven iconic Statue of Liberty radial bronze spikes fanning around the upper crown!
+    spike_specs = [
+        (-74.0, 26.0),
+        (-50.0, 32.0),
+        (-25.0, 36.0),
+        (0.0, 40.0),
+        (25.0, 36.0),
+        (50.0, 32.0),
+        (74.0, 26.0),
+    ]
+    for deg, length in spike_specs:
+        rad = math.radians(deg)
+        sa, ca = math.sin(rad), math.cos(rad)
+        # Base anchored on the upper crown arch
+        r_base = 44.5
+        bx = sa * r_base
+        by = -18.0 - ca * 30.0
+        bz = 14.0 + ca * 10.0
+        tx = bx + sa * length
+        ty = by - ca * length
+        tz = bz + 1.5
+        # Perpendicular half-width at base
+        hw = 6.2
+        px_off = ca * hw
+        py_off = sa * hw
+
+        p_tip = pose.pt(tx, ty, tz)
+        p_mid = pose.pt(bx, by, bz + 2.5)
+        p_l = pose.pt(bx - px_off, by - py_off, bz - 1.0)
+        p_r = pose.pt(bx + px_off, by + py_off, bz - 1.0)
+
+        # Left sunlit faceted bronze half + right shadowed bevel half
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(_c("#4F8B78"))
+        painter.drawPolygon(QPolygonF([p_l, p_mid, p_tip]))
+        painter.setBrush(_c("#264F42"))
+        painter.drawPolygon(QPolygonF([p_mid, p_r, p_tip]))
+        painter.setPen(QPen(_c("#142C24", 190), 0.9 * s))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawPolygon(QPolygonF([p_l, p_tip, p_r]))
+
+    # 2. Sculpted verdigris copper-green hair cap & parted wavy bangs hugging Orbi's brow
+    rim = _sample_rim(pose, radius=47.0, lat_side=1.18, arch_front=0.22, drop_back=0.14)
+    front_rim, _ = _extract_front_rim_arc(rim)
+    slices = [
+        (-28.0, 44.8),
+        (-37.0, 42.5),
+        (-45.5, 36.0),
+        (-52.0, 24.5),
+        (-55.5, 11.0),
+    ]
+    hair = _dome_silhouette_path(pose, front_rim, slices, (0.0, -56.5, 0.0))
+    hg = QRadialGradient(pose.pt(-12.0, -48.0, 26.0), 64.0 * s)
+    hg.setColorAt(0.0, _c("#589480"))
+    hg.setColorAt(0.45, _c("#336455"))
+    hg.setColorAt(1.0, _c("#1B3B31"))
+    painter.setPen(QPen(_c("#122821", 190), 1.0 * s))
+    painter.setBrush(QBrush(hg))
+    painter.drawPath(hair)
+
+    # Engraved wavy classical hair strand grooves along lower bangs
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    for deg in range(20, 164, 14):
+        az = math.radians(deg)
+        w0 = pose.pt(*pose.rim_point(az, 47.4, 0.96, 0.22, 0.14))
+        w1 = pose.pt(*pose.rim_point(az + 0.06, 47.6, 1.08, 0.22, 0.14))
+        w2 = pose.pt(*pose.rim_point(az - 0.04, 47.5, 1.19, 0.22, 0.14))
+        wp = QPainterPath()
+        wp.moveTo(w0)
+        wp.quadTo(w1, w2)
+        painter.setPen(QPen(_c("#18352C", 160), 1.15 * s))
+        painter.drawPath(wp)
+
+    # 3. Arched pleated/ribbed Liberty Diadem crown band wrapping across the brow!
+    diadem = _band_strip_path(pose, radius=49.5, lat_top=0.77, lat_bot=1.01, arch_front=0.22, drop_back=0.14)
+    dg = QLinearGradient(pose.pt(-46.0, -34.0, 18.0), pose.pt(46.0, -28.0, 18.0))
+    dg.setColorAt(0.0, _c("#55927E"))
+    dg.setColorAt(0.45, _c("#356858"))
+    dg.setColorAt(1.0, _c("#1D3E34"))
+    painter.setPen(QPen(_c("#132A22", 200), 1.0 * s))
+    painter.setBrush(QBrush(dg))
+    painter.drawPath(diadem)
+
+    # Crisp vertical fluted crown windows/pleats along the diadem arch
+    for deg in range(18, 165, 10):
+        az = math.radians(deg)
+        pt_t = pose.proj(*pose.rim_point(az, 50.0, 0.80, 0.22, 0.14))
+        pt_b = pose.proj(*pose.rim_point(az, 50.0, 0.99, 0.22, 0.14))
+        if pt_t[2] > 4.0 and pt_b[2] > 4.0:
+            painter.setPen(QPen(_c("#163128", 180), 1.25 * s))
+            painter.drawLine(QPointF(pt_t[0], pt_t[1]), QPointF(pt_b[0], pt_b[1]))
+            painter.setPen(QPen(_c("#73AE9B", 95), 0.7 * s))
+            painter.drawLine(QPointF(pt_t[0] + 1.1 * s, pt_t[1]), QPointF(pt_b[0] + 1.1 * s, pt_b[1]))
+
+    # 4. Oversized Sculpted Verdigris Bowknot perched on the right side of the crown!
+    bx, by, bz = pose.proj(24.0, -34.0, 42.8)
+    if bz > 4.0:
+        painter.save()
+        painter.translate(bx, by)
+        painter.rotate(18.0)
+        for side in (-1, 1):
+            loop = QPainterPath()
+            loop.moveTo(0.0, 0.0)
+            loop.cubicTo(side * 6.5 * s, -12.5 * s, side * 19.5 * s, -9.5 * s, side * 17.5 * s, 1.5 * s)
+            loop.cubicTo(side * 16.0 * s, 10.5 * s, side * 6.0 * s, 9.0 * s, 0.0, 2.0 * s)
+            loop.closeSubpath()
+            bg = QRadialGradient(QPointF(side * 7.5 * s, -3.5 * s), 16.0 * s)
+            bg.setColorAt(0.0, _c("#5B9884"))
+            bg.setColorAt(0.55, _c("#336656"))
+            bg.setColorAt(1.0, _c("#1B3B31"))
+            painter.setPen(QPen(_c("#122720", 200), 1.0 * s))
+            painter.setBrush(QBrush(bg))
+            painter.drawPath(loop)
+
+            # Inner sculpted dimple crease on each bow wing
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(_c("#1C3D32", 185))
+            painter.drawEllipse(QPointF(side * 9.5 * s, 0.2 * s), 4.0 * s, 2.5 * s)
+
+        # Plump sculpted bow center knot
+        kg = QRadialGradient(QPointF(-1.5 * s, -1.8 * s), 7.5 * s)
+        kg.setColorAt(0.0, _c("#68A590"))
+        kg.setColorAt(0.6, _c("#366B5A"))
+        kg.setColorAt(1.0, _c("#1B3B31"))
+        painter.setPen(QPen(_c("#122720", 200), 0.95 * s))
+        painter.setBrush(QBrush(kg))
+        painter.drawEllipse(QPointF(0.0, 0.5 * s), 5.6 * s, 5.2 * s)
+        painter.restore()
+
+    # 5. Raised Statue of Liberty Torch on the left side (when in front)
+    _, _, tz = pose.proj(-58.0, -5.0, 16.0)
+    if tz >= -2.0:
+        _draw_liberty_torch(painter, pose)
+
+
+# =============================================================================
+# 9. WUKONG GOLDEN HEADBAND (紧箍咒 — Black Myth antiqued brushed gold)
+# =============================================================================
+
+def _draw_wukong_gold_stroke(painter: QPainter, path: QPainterPath, s: float, base_w: float, glint: float) -> None:
+    """Renders a 3D cylindrical solid brushed-gold tube along any QPainterPath."""
+    # 1. Dark antiqued bronze shadow outline
+    p_dark = QPen(_c("#5B3808", 230), (base_w + 2.2) * s)
+    p_dark.setCapStyle(Qt.PenCapStyle.RoundCap)
+    p_dark.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+    painter.setPen(p_dark)
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    painter.drawPath(path)
+
+    # 2. Deep metallic antique gold body
+    p_mid = QPen(_c("#B87E22"), base_w * s)
+    p_mid.setCapStyle(Qt.PenCapStyle.RoundCap)
+    p_mid.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+    painter.setPen(p_mid)
+    painter.drawPath(path)
+
+    # 3. Warm brushed satin gold upper core
+    p_hi = QPen(_c("#E8BD5C"), base_w * 0.58 * s)
+    p_hi.setCapStyle(Qt.PenCapStyle.RoundCap)
+    p_hi.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+    painter.setPen(p_hi)
+    painter.drawPath(path)
+
+    # 4. Crisp gleaming specular gold highlight ridge
+    p_spec = QPen(_c("#FFF5C8", int(185 + 55 * glint)), base_w * 0.22 * s)
+    p_spec.setCapStyle(Qt.PenCapStyle.RoundCap)
+    p_spec.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+    painter.setPen(p_spec)
+    painter.drawPath(path)
+
+
+def _wukong_back(painter: QPainter, pose: HeadPose3D) -> None:
+    s = pose.s
+    # Rear golden band hugging smoothly behind Orbi's upper sphere
+    pts: list[QPointF] = []
+    for i in range(25):
+        az = math.radians(180.0 + (i / 24.0) * 180.0)
+        px, py, _ = pose.proj(*pose.rim_point(az, 46.6, 1.08, 0.14, 0.16))
+        pts.append(QPointF(px, py))
+    path = QPainterPath()
+    path.moveTo(pts[0])
+    for pt in pts[1:]:
+        path.lineTo(pt)
+    p = QPen(_c("#7C5214", 230), 4.6 * s)
+    p.setCapStyle(Qt.PenCapStyle.RoundCap)
+    painter.setPen(p)
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    painter.drawPath(path)
+
+
+def _wukong_shadow(painter: QPainter, pose: HeadPose3D) -> None:
+    s = pose.s
+    # Tight metallic contact shadow directly beneath the front golden circlet
+    pts: list[QPointF] = []
+    for i in range(28):
+        az = math.radians(10.0 + (i / 27.0) * 160.0)
+        px, py, _ = pose.proj(*pose.rim_point(az, 45.8, 1.12, 0.24, 0.10))
+        pts.append(QPointF(px, py + 2.4 * s))
+    p = QPainterPath()
+    p.moveTo(pts[0])
+    for pt in pts[1:]:
+        p.lineTo(pt)
+    pen = QPen(QColor(0, 0, 0, 115), 5.6 * s)
+    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    painter.setPen(pen)
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    painter.drawPath(p)
+
+
+def _wukong_front(painter: QPainter, pose: HeadPose3D) -> None:
+    s = pose.s
+    glint = 0.5 + 0.5 * math.cos(pose.tx * 2.2)
+
+    # Draw symmetrical left & right golden arms sweeping forward into twin inward-curling spirals!
+    for side in (-1, 1):
+        # 1. Temple-to-forehead fitted metallic side band
+        arm_pts: list[QPointF] = []
+        for i in range(15):
+            frac = i / 14.0
+            # Sweep from temple (az=6 deg or 174 deg) inward toward front brow (az=72 or 108 deg)
+            az_deg = (6.0 + frac * 66.0) if side == 1 else (174.0 - frac * 66.0)
+            az = math.radians(az_deg)
+            lat = 1.07 - 0.12 * (frac ** 1.4)
+            px, py, _ = pose.proj(*pose.rim_point(az, 47.2, lat, 0.20, 0.10))
+            arm_pts.append(QPointF(px, py))
+
+        arm_path = QPainterPath()
+        arm_path.moveTo(arm_pts[0])
+        for pt in arm_pts[1:]:
+            arm_path.lineTo(pt)
+        _draw_wukong_gold_stroke(painter, arm_path, s, base_w=4.4, glint=glint)
+
+        # 2. Iconic curled inward spiral scroll ("紧箍双卷云") rising above center brow!
+        # Trace a crisp 3D parametric spiral coiling inward from the end of the temple band
+        scroll_pts: list[QPointF] = []
+        # Anchor start smoothly onto the end of the side band
+        end_az = math.radians(72.0 if side == 1 else 108.0)
+        sx0, sy0, sz0 = pose.rim_point(end_az, 47.4, 0.95, 0.20, 0.10)
+        # Spiral center sits proudly above the upper-center forehead
+        cx = side * 14.5
+        cy = -46.5
+        cz = 34.5
+
+        # Smooth entry sweep up into outer volute + tight 1.15-turn inward coil
+        # Control waypoints in 3D head-local space
+        raw_3d = [
+            (sx0, sy0, sz0),
+            (side * 12.0, -35.5, 38.8),
+            (side * 4.5, -39.5, 39.2),
+            (side * 4.8, -50.0, 36.2),
+            (side * 13.5, -56.5, 33.5),
+            (side * 23.0, -52.0, 33.8),
+            (side * 24.5, -42.5, 36.0),
+            (side * 17.5, -39.2, 37.8),
+            (side * 12.2, -43.5, 37.2),
+            (side * 14.2, -48.5, 35.8),
+            (side * 18.2, -46.8, 36.2),
+        ]
+        for wx, wy, wz in raw_3d:
+            px, py, _ = pose.proj(wx, wy, wz)
+            scroll_pts.append(QPointF(px, py))
+
+        scroll = QPainterPath()
+        scroll.moveTo(scroll_pts[0])
+        for i in range(1, len(scroll_pts) - 1):
+            mid = QPointF(
+                (scroll_pts[i].x() + scroll_pts[i + 1].x()) * 0.5,
+                (scroll_pts[i].y() + scroll_pts[i + 1].y()) * 0.5,
+            )
+            scroll.quadTo(scroll_pts[i], mid)
+        scroll.lineTo(scroll_pts[-1])
+
+        _draw_wukong_gold_stroke(painter, scroll, s, base_w=4.3, glint=glint)
+
+
+# =============================================================================
+# 10. SHAUN SHEEP PLUSH HOOD (小黑羊 — fuzzy black wool sleeve + white wool cloud)
+# =============================================================================
+
+def _draw_sheep_ear(painter: QPainter, pose: HeadPose3D, side: int) -> None:
+    """Droopy floppy charcoal-black woolly sheep ear hanging gently off each side."""
+    s = pose.s
+    bounce = pose.sway * 3.8 + math.sin(pose.phase * 1.6 + side) * 1.4
+
+    e0 = pose.pt(side * 44.0, -10.0, 8.0)
+    e1 = pose.pt(side * 60.0, -7.0 + bounce * 0.3, 6.0)
+    e2 = pose.pt(side * 73.5, 7.5 + bounce, 4.0)
+    e3 = pose.pt(side * 66.5, 20.5 + bounce * 1.1, 7.0)
+    e4 = pose.pt(side * 51.0, 14.5 + bounce * 0.5, 12.0)
+    e5 = pose.pt(side * 43.0, 4.0, 12.0)
+
+    ear = QPainterPath()
+    ear.moveTo(e0)
+    ear.cubicTo(e1, e2, e3)
+    ear.quadTo(e4, e5)
+    ear.closeSubpath()
+
+    eg = QLinearGradient(e0, e3)
+    eg.setColorAt(0.0, _c("#343740"))
+    eg.setColorAt(0.55, _c("#1E2027"))
+    eg.setColorAt(1.0, _c("#111216"))
+    # Soft rim stroke so charcoal ears read clearly on dark wallpapers too
+    painter.setPen(QPen(_c("#4A4F5C", 155), 1.1 * s))
+    painter.setBrush(QBrush(eg))
+    painter.drawPath(ear)
+
+    # Subtle interior wool texture flecks nestled cleanly inside the ear silhouette
+    painter.setPen(Qt.PenStyle.NoPen)
+    for tx, ty, tz in (
+        (side * 54.0, -0.5 + bounce * 0.3, 8.0),
+        (side * 63.0, 6.0 + bounce * 0.7, 6.5),
+        (side * 61.5, 13.5 + bounce * 0.9, 7.5),
+        (side * 52.0, 8.5 + bounce * 0.4, 10.5),
+    ):
+        px, py, _ = pose.proj(tx, ty, tz)
+        painter.setBrush(_c("#4A4F5D", 80))
+        painter.drawEllipse(QPointF(px, py), 2.1 * s, 1.7 * s)
+
+
+def _sheep_back(painter: QPainter, pose: HeadPose3D) -> None:
+    s = pose.s
+    # Full rear fluffy charcoal-black sherpa backing behind Orbi's sphere
+    back_pts: list[QPointF] = []
+    for i in range(44):
+        ang = (i / 44.0) * math.tau
+        bump = 1.7 * math.sin(i * 5.0) + 0.8 * math.cos(i * 9.0)
+        r = 50.2 + bump
+        back_pts.append(QPointF(r * math.cos(ang) * s, r * math.sin(ang) * s))
+    bg = QRadialGradient(QPointF(-10.0 * s, -16.0 * s), 64.0 * s)
+    bg.setColorAt(0.0, _c("#32353E"))
+    bg.setColorAt(0.6, _c("#1E2027"))
+    bg.setColorAt(1.0, _c("#101115"))
+    painter.setPen(QPen(_c("#474B57", 120), 0.9 * s))
+    painter.setBrush(QBrush(bg))
+    painter.drawPolygon(QPolygonF(back_pts))
+
+    for side in (-1, 1):
+        _, _, ez = pose.proj(side * 60.0, 6.0, 6.0)
+        if ez < -2.0:
+            _draw_sheep_ear(painter, pose, side)
+
+
+def _sheep_shadow(painter: QPainter, pose: HeadPose3D) -> None:
+    # 360-deg recessed plush ring shadow around OLED glass
+    s = pose.s
+    ring = QPainterPath()
+    for i in range(44):
+        ang = (i / 44.0) * math.tau
+        px, py, _ = pose.proj(35.0 * math.cos(ang), 35.0 * math.sin(ang), 26.8)
+        if i == 0:
+            ring.moveTo(px, py)
+        else:
+            ring.lineTo(px, py)
+    ring.closeSubpath()
+    painter.setPen(QPen(QColor(0, 0, 0, 90), 5.5 * s))
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    painter.drawPath(ring)
+
+
+def _sheep_front(painter: QPainter, pose: HeadPose3D) -> None:
+    s = pose.s
+
+    # 1. Droopy black woolly sheep ears (drawn before or after sleeve smoothly)
+    for side in (-1, 1):
+        _, _, ez = pose.proj(side * 60.0, 6.0, 6.0)
+        if ez >= -2.0:
+            _draw_sheep_ear(painter, pose, side)
+
+    # 2. Full 360-deg fuzzy charcoal-black sherpa wool sleeve framing Orbi's OLED face!
+    suit = QPainterPath()
+    suit.setFillRule(Qt.FillRule.OddEvenFill)
+
+    outer_n = 56
+    for i in range(outer_n):
+        ang = (i / outer_n) * math.tau
+        fluff = 1.8 * math.sin(i * 4.0) + 0.9 * math.cos(i * 7.0)
+        r_out = 50.0 + fluff
+        ox = r_out * math.cos(ang) * s
+        oy = r_out * math.sin(ang) * s
+        if i == 0:
+            suit.moveTo(ox, oy)
+        else:
+            suit.lineTo(ox, oy)
+    suit.closeSubpath()
+
+    inner_hole = QPainterPath()
+    inner_n = 48
+    for i in range(inner_n):
+        ang = (i / inner_n) * math.tau
+        fluff_in = 0.85 * math.sin(i * 6.0)
+        r_in = 34.4 + fluff_in
+        ix, iy, _ = pose.proj(r_in * math.cos(ang), r_in * math.sin(ang), 27.6)
+        if i == 0:
+            inner_hole.moveTo(ix, iy)
+        else:
+            inner_hole.lineTo(ix, iy)
+    inner_hole.closeSubpath()
+    suit.addPath(inner_hole)
+
+    fg = QRadialGradient(pose.pt(-14.0, -20.0, 26.0), 74.0 * s)
+    fg.setColorAt(0.0, _c("#3A3E48"))
+    fg.setColorAt(0.45, _c("#22252C"))
+    fg.setColorAt(0.85, _c("#15171C"))
+    fg.setColorAt(1.0, _c("#0D0E12"))
+    painter.setPen(QPen(_c("#4D5260", 140), 1.0 * s))
+    painter.setBrush(QBrush(fg))
+    painter.drawPath(suit)
+
+    # Tactile curly black wool flecks around the black plush ring
+    painter.setPen(Qt.PenStyle.NoPen)
+    for deg in range(15, 360, 24):
+        ang = math.radians(deg)
+        fx = 43.2 * math.cos(ang) * s
+        fy = 43.2 * math.sin(ang) * s
+        painter.setBrush(_c("#4F5464", 82))
+        painter.drawEllipse(QPointF(fx, fy), 2.3 * s, 1.9 * s)
+
+    # 3. BIG FLUFFY CREAMY-WHITE WOOL CLOUD CROWN piled on top + adorable bangs tufts!
+    # Each tuple: (x, y, z, rx, ry) in 3D head-local space, sorted back-to-front by projected depth
+    wool_puffs = [
+        # Rear crown volume
+        (-24.0, -56.0, -4.0, 13.5, 11.5),
+        (0.0, -64.5, -5.0, 15.0, 12.5),
+        (24.0, -56.0, -4.0, 13.5, 11.5),
+        # Mid plump cloud volume
+        (-33.5, -45.5, 10.0, 13.0, 11.0),
+        (-16.5, -60.5, 10.0, 14.5, 12.5),
+        (4.0, -63.5, 10.0, 15.0, 13.0),
+        (22.5, -57.5, 10.0, 14.0, 12.0),
+        (34.0, -44.5, 11.0, 12.8, 10.8),
+        # Front plush wool curls & signature bangs draping gently over upper brow!
+        (-28.0, -39.0, 26.0, 11.5, 9.8),
+        (-13.5, -46.5, 29.0, 12.8, 10.8),
+        (4.5, -48.0, 30.0, 13.5, 11.2),
+        (21.0, -44.5, 28.0, 12.2, 10.5),
+        (31.5, -37.0, 24.0, 10.8, 9.2),
+        # Foreground hanging wool bangs tufts (exact Shaun-the-Sheep silhouette!)
+        (-21.0, -31.0, 35.5, 8.8, 7.8),
+        (-3.5, -35.0, 37.5, 9.6, 8.2),
+        (11.5, -29.0, 37.0, 9.0, 9.2),
+        (24.5, -32.0, 33.5, 8.0, 7.4),
+        (-6.0, -55.0, 24.0, 12.5, 10.5),
+        (14.5, -53.5, 23.0, 12.0, 10.2),
+    ]
+    projected_puffs: list[tuple[float, float, float, float, float]] = []
+    for wx, wy, wz, rx, ry in wool_puffs:
+        px, py, pz = pose.proj(wx, wy, wz)
+        projected_puffs.append((pz, px, py, rx * s, ry * s))
+    projected_puffs.sort(key=lambda item: item[0])
+
+    for pz, px, py, rx, ry in projected_puffs:
+        wg = QRadialGradient(QPointF(px - rx * 0.25, py - ry * 0.30), max(rx, ry) * 1.45)
+        wg.setColorAt(0.0, _c("#FFFFFF"))
+        wg.setColorAt(0.58, _c("#F5F3EC"))
+        wg.setColorAt(0.88, _c("#DFDAD0"))
+        wg.setColorAt(1.0, _c("#C7C1B5"))
+        painter.setPen(QPen(_c("#B8B2A5", 115), 0.75 * s))
+        painter.setBrush(QBrush(wg))
+        painter.drawEllipse(QPointF(px, py), rx, ry)
+
+
+# =============================================================================
+# 11. OFFICER BUNNY / JUDY HOOD (警官兔 — grey plush + floppy pink ears + blue cap + carrot)
+# =============================================================================
+
+def _draw_judy_ear(painter: QPainter, pose: HeadPose3D, side: int) -> None:
+    """Long floppy plush heather-grey bunny ear with soft coral-pink fuzzy inner lining."""
+    s = pose.s
+    sway = pose.sway * 3.5 + math.sin(pose.phase * 1.5 + side) * 1.3
+
+    # Outer fluffy grey floppy ear curving down along the side cheek
+    p0 = pose.pt(side * 36.0, -24.0, 12.0)
+    p1 = pose.pt(side * 57.5, -12.0, 12.0)
+    p2 = pose.pt(side * 68.5 + sway * 0.7, 16.0, 10.0)
+    p3 = pose.pt(side * 59.5 + sway * 0.8, 35.5, 13.0)
+    p4 = pose.pt(side * 46.5 + sway * 0.4, 30.0, 18.0)
+    p5 = pose.pt(side * 41.0, 6.0, 19.0)
+
+    ear = QPainterPath()
+    ear.moveTo(p0)
+    ear.cubicTo(p1, p2, p3)
+    ear.quadTo(p4, p5)
+    ear.closeSubpath()
+
+    eg = QLinearGradient(p0, p3)
+    eg.setColorAt(0.0, _c("#B4BAC3"))
+    eg.setColorAt(0.55, _c("#8B919B"))
+    eg.setColorAt(1.0, _c("#646973"))
+    painter.setPen(QPen(_c("#4F545E", 175), 1.0 * s))
+    painter.setBrush(QBrush(eg))
+    painter.drawPath(ear)
+
+    # Cozy coral-pink plush inner ear lining
+    i0 = pose.pt(side * 42.5, -13.0, 16.5)
+    i1 = pose.pt(side * 54.0 + sway * 0.35, -3.0, 16.5)
+    i2 = pose.pt(side * 60.5 + sway * 0.65, 18.5, 15.0)
+    i3 = pose.pt(side * 53.5 + sway * 0.65, 27.5, 17.0)
+    i4 = pose.pt(side * 45.5 + sway * 0.3, 14.0, 20.5)
+
+    inner = QPainterPath()
+    inner.moveTo(i0)
+    inner.cubicTo(i1, i2, i3)
+    inner.quadTo(i4, i0)
+    inner.closeSubpath()
+
+    ig = QLinearGradient(i0, i3)
+    ig.setColorAt(0.0, _c("#FDB4AC"))
+    ig.setColorAt(0.55, _c("#F48A80"))
+    ig.setColorAt(1.0, _c("#DE6B62"))
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(QBrush(ig))
+    painter.drawPath(inner)
+
+
+def _judy_back(painter: QPainter, pose: HeadPose3D) -> None:
+    s = pose.s
+    # Full rear fluffy grey plush backing behind Orbi's sphere
+    back_pts: list[QPointF] = []
+    for i in range(44):
+        ang = (i / 44.0) * math.tau
+        bump = 1.5 * math.sin(i * 5.0) + 0.7 * math.cos(i * 9.0)
+        r = 49.6 + bump
+        back_pts.append(QPointF(r * math.cos(ang) * s, r * math.sin(ang) * s))
+    bg = QRadialGradient(QPointF(-10.0 * s, -16.0 * s), 64.0 * s)
+    bg.setColorAt(0.0, _c("#B2B8C2"))
+    bg.setColorAt(0.6, _c("#838994"))
+    bg.setColorAt(1.0, _c("#585D66"))
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(QBrush(bg))
+    painter.drawPolygon(QPolygonF(back_pts))
+
+    # Rear royal-blue police cap shell
+    rim = _sample_rim(pose, radius=48.0, lat_side=1.06, arch_front=0.20, drop_back=0.14)
+    _draw_back_cap_shell(painter, pose, rim, inner_color="#172554", outer_color="#1E40AF", apex_y=-65.0)
+
+    for side in (-1, 1):
+        _, _, ez = pose.proj(side * 56.0, 10.0, 12.0)
+        if ez < -2.0:
+            _draw_judy_ear(painter, pose, side)
+
+
+def _judy_shadow(painter: QPainter, pose: HeadPose3D) -> None:
+    # 360-deg recessed plush ring shadow around OLED face
+    s = pose.s
+    ring = QPainterPath()
+    for i in range(44):
+        ang = (i / 44.0) * math.tau
+        px, py, _ = pose.proj(35.0 * math.cos(ang), 35.0 * math.sin(ang), 26.8)
+        if i == 0:
+            ring.moveTo(px, py)
+        else:
+            ring.lineTo(px, py)
+    ring.closeSubpath()
+    painter.setPen(QPen(QColor(0, 0, 0, 82), 5.5 * s))
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    painter.drawPath(ring)
+
+
+def _judy_front(painter: QPainter, pose: HeadPose3D) -> None:
+    s = pose.s
+
+    # 1. Full 360-deg fuzzy heather-grey plush bunny sleeve framing Orbi's OLED face
+    suit = QPainterPath()
+    suit.setFillRule(Qt.FillRule.OddEvenFill)
+
+    outer_n = 56
+    for i in range(outer_n):
+        ang = (i / outer_n) * math.tau
+        fluff = 1.65 * math.sin(i * 4.0) + 0.8 * math.cos(i * 7.0)
+        r_out = 49.4 + fluff
+        ox = r_out * math.cos(ang) * s
+        oy = r_out * math.sin(ang) * s
+        if i == 0:
+            suit.moveTo(ox, oy)
+        else:
+            suit.lineTo(ox, oy)
+    suit.closeSubpath()
+
+    inner_hole = QPainterPath()
+    inner_n = 48
+    for i in range(inner_n):
+        ang = (i / inner_n) * math.tau
+        fluff_in = 0.8 * math.sin(i * 6.0)
+        r_in = 34.4 + fluff_in
+        ix, iy, _ = pose.proj(r_in * math.cos(ang), r_in * math.sin(ang), 27.6)
+        if i == 0:
+            inner_hole.moveTo(ix, iy)
+        else:
+            inner_hole.lineTo(ix, iy)
+    inner_hole.closeSubpath()
+    suit.addPath(inner_hole)
+
+    sg = QRadialGradient(pose.pt(-14.0, -18.0, 26.0), 74.0 * s)
+    sg.setColorAt(0.0, _c("#C2C7D0"))
+    sg.setColorAt(0.48, _c("#9398A2"))
+    sg.setColorAt(0.85, _c("#6B707A"))
+    sg.setColorAt(1.0, _c("#4E535C"))
+    painter.setPen(QPen(_c("#4B505A", 150), 0.9 * s))
+    painter.setBrush(QBrush(sg))
+    painter.drawPath(suit)
+
+    # 2. Long floppy plush grey bunny ears with pink linings (when in front)
+    for side in (-1, 1):
+        _, _, ez = pose.proj(side * 56.0, 10.0, 12.0)
+        if ez >= -2.0:
+            _draw_judy_ear(painter, pose, side)
+
+    # 3. Tucked knitted orange carrot peeking out on the upper-left side of the blue police cap!
+    cx, cy, cz = pose.proj(-27.5, -54.5, 20.0)
+    if cz > -8.0:
+        painter.save()
+        painter.translate(cx, cy)
+        painter.rotate(-22.0)
+        # Green leafy carrot top sprouts
+        painter.setPen(QPen(_c("#365314", 180), 0.8 * s))
+        for ang_l, lx, ly in ((-28, -4.5, -13.5), (0, 0.0, -15.5), (28, 4.5, -13.5)):
+            painter.save()
+            painter.translate(lx * s, ly * s)
+            painter.rotate(ang_l)
+            painter.setBrush(_c("#84CC16"))
+            painter.drawEllipse(QPointF(0.0, 0.0), 2.8 * s, 5.2 * s)
+            painter.restore()
+        # Plump knitted orange carrot body
+        carrot = QPainterPath()
+        carrot.moveTo(-6.2 * s, -10.0 * s)
+        carrot.quadTo(0.0, -12.5 * s, 6.2 * s, -10.0 * s)
+        carrot.quadTo(5.8 * s, 2.0 * s, 3.2 * s, 11.0 * s)
+        carrot.quadTo(0.0, 13.0 * s, -3.2 * s, 11.0 * s)
+        carrot.quadTo(-5.8 * s, 2.0 * s, -6.2 * s, -10.0 * s)
+        carrot.closeSubpath()
+        cg = QLinearGradient(-6.0 * s, 0.0, 6.0 * s, 0.0)
+        cg.setColorAt(0.0, _c("#FB923C"))
+        cg.setColorAt(0.55, _c("#F97316"))
+        cg.setColorAt(1.0, _c("#C2410C"))
+        painter.setPen(QPen(_c("#9A3412", 180), 0.9 * s))
+        painter.setBrush(QBrush(cg))
+        painter.drawPath(carrot)
+        # Horizontal knit grooves on carrot
+        painter.setPen(QPen(_c("#9A3412", 130), 0.85 * s))
+        for ry in (-5.5, -1.0, 3.5, 7.5):
+            w_r = 4.6 - (ry + 5.5) * 0.14
+            painter.drawLine(QPointF(-w_r * s, ry * s), QPointF(w_r * s, ry * s))
+        painter.restore()
+
+    # 4. Chunky knitted royal-blue officer cap dome sitting squarely on top!
+    rim = _sample_rim(pose, radius=48.2, lat_side=1.06, arch_front=0.20, drop_back=0.14)
+    front_rim, _ = _extract_front_rim_arc(rim)
+    slices = [
+        (-34.0, 44.5),
+        (-44.0, 40.5),
+        (-54.0, 34.0),
+        (-62.0, 24.0),
+        (-66.5, 11.5),
+    ]
+    cap = _dome_silhouette_path(pose, front_rim, slices, (0.0, -68.0, 0.0))
+    bg = QRadialGradient(pose.pt(-12.0, -58.0, 22.0), 66.0 * s)
+    bg.setColorAt(0.0, _c("#3B82F6"))
+    bg.setColorAt(0.45, _c("#1D4ED8"))
+    bg.setColorAt(1.0, _c("#1E3A8A"))
+    painter.setPen(QPen(_c("#172554", 190), 1.0 * s))
+    painter.setBrush(QBrush(bg))
+    painter.drawPath(cap)
+
+    # Sky-cyan knitted police hatband stripe across lower cap
+    stripe = _band_strip_path(pose, radius=48.8, lat_top=0.86, lat_bot=0.97, arch_front=0.20, drop_back=0.14)
+    stg = QLinearGradient(pose.pt(-44.0, -38.0, 18.0), pose.pt(44.0, -36.0, 18.0))
+    stg.setColorAt(0.0, _c("#38BDF8"))
+    stg.setColorAt(0.55, _c("#0EA5E9"))
+    stg.setColorAt(1.0, _c("#0369A1"))
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(QBrush(stg))
+    painter.drawPath(stripe)
+
+    # Thick fuzzy royal-blue knitted brim/cuff hugging across the brow
+    cuff = _band_strip_path(pose, radius=51.4, lat_top=0.93, lat_bot=1.10, arch_front=0.20, drop_back=0.14)
+    cug = QLinearGradient(pose.pt(-48.0, -30.0, 22.0), pose.pt(48.0, -26.0, 22.0))
+    cug.setColorAt(0.0, _c("#3B82F6"))
+    cug.setColorAt(0.5, _c("#2563EB"))
+    cug.setColorAt(1.0, _c("#1E3A8A"))
+    painter.setPen(QPen(_c("#172554", 180), 0.95 * s))
+    painter.setBrush(QBrush(cug))
+    painter.drawPath(cuff)
+
+    # Fluffy blue knit edge puffs along the cap cuff
+    painter.setPen(Qt.PenStyle.NoPen)
+    for deg in range(16, 168, 13):
+        az = math.radians(deg)
+        px, py, pz = pose.proj(*pose.rim_point(az, 51.6, 1.04, 0.20, 0.14))
+        if pz > 0.0:
+            painter.setBrush(_c("#2563EB", 230))
+            painter.drawEllipse(QPointF(px, py), 3.8 * s, 3.0 * s)
+
+    # 5. Shiny Golden Police Shield Badge centered on the front of the blue cap!
+    bx, by, bz = pose.proj(0.0, -49.5, 41.5)
+    if bz > 6.0:
+        painter.save()
+        painter.translate(bx, by)
+        shield = QPainterPath()
+        shield.moveTo(0.0, -8.5 * s)
+        shield.quadTo(4.2 * s, -6.5 * s, 8.2 * s, -7.8 * s)
+        shield.cubicTo(8.5 * s, -0.5 * s, 6.2 * s, 6.0 * s, 0.0, 9.2 * s)
+        shield.cubicTo(-6.2 * s, 6.0 * s, -8.5 * s, -0.5 * s, -8.2 * s, -7.8 * s)
+        shield.quadTo(-4.2 * s, -6.5 * s, 0.0, -8.5 * s)
+        shield.closeSubpath()
+
+        gg = QRadialGradient(QPointF(-2.5 * s, -3.0 * s), 13.0 * s)
+        gg.setColorAt(0.0, _c("#FEF9C3"))
+        gg.setColorAt(0.4, _c("#FACC15"))
+        gg.setColorAt(0.85, _c("#CA8A04"))
+        gg.setColorAt(1.0, _c("#854D0E"))
+        painter.setPen(QPen(_c("#713F12", 210), 1.0 * s))
+        painter.setBrush(QBrush(gg))
+        painter.drawPath(shield)
+
+        # Embossed inner gold emblem ridges
+        painter.setPen(QPen(_c("#854D0E", 165), 0.85 * s))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawEllipse(QPointF(0.0, -0.5 * s), 3.6 * s, 4.0 * s)
+        painter.drawLine(QPointF(0.0, -4.5 * s), QPointF(0.0, 4.5 * s))
+        painter.drawLine(QPointF(-3.8 * s, -0.5 * s), QPointF(3.8 * s, -0.5 * s))
+        painter.restore()
+
+
+# =============================================================================
+# 12. MR. POPO TURBAN + EARS + GRIN (波波先生 — white turban, cyan gem, gold hoops & lips)
+# =============================================================================
+
+def _draw_popo_ear(painter: QPainter, pose: HeadPose3D, side: int) -> None:
+    """Pointed matte-charcoal genie/elf ear with a gleaming metallic gold hoop earring."""
+    s = pose.s
+    p0 = pose.pt(side * 42.5, -5.0, 6.0)
+    p1 = pose.pt(side * 58.0, -10.5, 4.0)
+    p2 = pose.pt(side * 71.0, -16.5, 2.0)
+    p3 = pose.pt(side * 61.5, 7.5, 6.0)
+    p4 = pose.pt(side * 44.5, 13.5, 10.0)
+
+    ear = QPainterPath()
+    ear.moveTo(p0)
+    ear.quadTo(p1, p2)
+    ear.cubicTo(pose.pt(side * 68.5, -3.0, 4.0), p3, p4)
+    ear.closeSubpath()
+
+    eg = QLinearGradient(p2, p4)
+    eg.setColorAt(0.0, _c("#3B3F4A"))
+    eg.setColorAt(0.55, _c("#22252D"))
+    eg.setColorAt(1.0, _c("#111318"))
+    painter.setPen(QPen(_c("#565B69", 145), 1.0 * s))
+    painter.setBrush(QBrush(eg))
+    painter.drawPath(ear)
+
+    # Subtle sculpted inner ear fold
+    inner = QPainterPath()
+    inner.moveTo(pose.pt(side * 46.5, -1.0, 8.5))
+    inner.quadTo(pose.pt(side * 57.0, -6.5, 6.5), pose.pt(side * 63.5, -11.0, 4.5))
+    painter.setPen(QPen(_c("#101116", 170), 1.6 * s))
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    painter.drawPath(inner)
+
+    # Shiny 3D metallic golden hoop earring piercing lower lobe!
+    hx, hy, _ = pose.proj(side * 53.5, 13.5, 9.5)
+    painter.save()
+    painter.translate(hx, hy)
+    painter.rotate(side * -14.0)
+    # Dark bronze outer rim
+    painter.setPen(QPen(_c("#78350F", 215), 3.6 * s))
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    painter.drawEllipse(QPointF(0.0, 0.0), 3.4 * s, 6.8 * s)
+    # Warm gold ring body
+    painter.setPen(QPen(_c("#FACC15"), 2.1 * s))
+    painter.drawEllipse(QPointF(0.0, 0.0), 3.4 * s, 6.8 * s)
+    # Bright specular glint on hoop
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(_c("#FEF9C3", 230))
+    painter.drawEllipse(QPointF(-1.1 * s, -2.5 * s), 1.3 * s, 2.2 * s)
+    painter.restore()
+
+
+def _popo_back(painter: QPainter, pose: HeadPose3D) -> None:
+    rim = _sample_rim(pose, radius=47.0, lat_side=1.18, arch_front=0.20, drop_back=0.14)
+    _draw_back_cap_shell(painter, pose, rim, inner_color="#64748B", outer_color="#CBD5E1", apex_y=-62.0)
+    for side in (-1, 1):
+        _, _, ez = pose.proj(side * 56.0, -2.0, 5.0)
+        if ez < -2.0:
+            _draw_popo_ear(painter, pose, side)
+
+
+def _popo_shadow(painter: QPainter, pose: HeadPose3D) -> None:
+    _draw_rim_cast_shadow(painter, pose, radius=46.0, lat_side=1.18, arch_front=0.20, strength=1.10)
+
+
+def _popo_front(painter: QPainter, pose: HeadPose3D) -> None:
+    s = pose.s
+
+    # 1. Pointed genie ears + golden hoop earrings (drawn before turban edges tuck cleanly over them)
+    for side in (-1, 1):
+        _, _, ez = pose.proj(side * 56.0, -2.0, 5.0)
+        if ez >= -2.0:
+            _draw_popo_ear(painter, pose, side)
+
+    # 2. Sculpted layered white genie turban hugging Orbi's upper hemisphere!
+    rim = _sample_rim(pose, radius=48.0, lat_side=1.20, arch_front=0.24, drop_back=0.14)
+    front_rim, _ = _extract_front_rim_arc(rim)
+    slices = [
+        (-24.0, 47.0),
+        (-36.0, 48.0),
+        (-47.5, 43.0),
+        (-56.5, 32.0),
+        (-62.5, 16.0),
+    ]
+    turban = _dome_silhouette_path(pose, front_rim, slices, (0.0, -64.5, -1.0))
+    tg = QRadialGradient(pose.pt(-14.0, -54.0, 26.0), 74.0 * s)
+    tg.setColorAt(0.0, _c("#FFFFFF"))
+    tg.setColorAt(0.45, _c("#F1F5F9"))
+    tg.setColorAt(0.82, _c("#CBD5E1"))
+    tg.setColorAt(1.0, _c("#94A3B8"))
+    painter.setPen(QPen(_c("#64748B", 175), 1.0 * s))
+    painter.setBrush(QBrush(tg))
+    painter.drawPath(turban)
+
+    # Signature criss-crossing silk turban wrap fold creases (clipped inside turban dome!)
+    painter.save()
+    painter.setClipPath(turban)
+    fold_curves = [
+        # Left diagonal wraps sweeping upward toward right crown
+        ((-46.0, -22.0, 14.0), (-12.0, -44.0, 38.0), (36.0, -52.0, 18.0)),
+        ((-44.0, -34.0, 14.0), (-8.0, -55.0, 32.0), (32.0, -58.0, 12.0)),
+        # Right diagonal wraps sweeping upward toward left crown
+        ((46.0, -22.0, 14.0), (10.0, -42.0, 39.0), (-34.0, -52.0, 18.0)),
+        ((43.0, -35.0, 14.0), (8.0, -54.0, 32.0), (-30.0, -58.0, 12.0)),
+    ]
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    for p0_3d, p1_3d, p2_3d in fold_curves:
+        fp = QPainterPath()
+        fp.moveTo(pose.pt(*p0_3d))
+        fp.quadTo(pose.pt(*p1_3d), pose.pt(*p2_3d))
+        # Soft slate fold shadow
+        painter.setPen(QPen(_c("#94A3B8", 160), 2.4 * s))
+        painter.drawPath(fp)
+        # Crisp bright satin ridge just above the shadow crease
+        fp_hi = QPainterPath()
+        fp_hi.moveTo(pose.pt(p0_3d[0], p0_3d[1] - 2.0, p0_3d[2]))
+        fp_hi.quadTo(pose.pt(p1_3d[0], p1_3d[1] - 2.0, p1_3d[2]), pose.pt(p2_3d[0], p2_3d[1] - 2.0, p2_3d[2]))
+        painter.setPen(QPen(_c("#FFFFFF", 205), 1.6 * s))
+        painter.drawPath(fp_hi)
+    painter.restore()
+
+    # 3. Oval Cyan-Turquoise Cabochon Jewel in a Raised Gold Bezel (center front of turban!)
+    jx, jy, jz = pose.proj(0.0, -41.5, 44.5)
+    if jz > 6.0:
+        # Soft drop shadow on white silk
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(30, 41, 59, 65))
+        painter.drawEllipse(QPointF(jx + 0.8 * s, jy + 1.8 * s), 8.2 * s, 11.4 * s)
+
+        # Raised metallic gold bezel setting
+        bg = QLinearGradient(jx - 8.0 * s, jy - 11.0 * s, jx + 8.0 * s, jy + 11.0 * s)
+        bg.setColorAt(0.0, _c("#FEF08A"))
+        bg.setColorAt(0.45, _c("#EAB308"))
+        bg.setColorAt(1.0, _c("#854D0E"))
+        painter.setPen(QPen(_c("#713F12", 195), 0.95 * s))
+        painter.setBrush(QBrush(bg))
+        painter.drawEllipse(QPointF(jx, jy), 7.8 * s, 11.0 * s)
+
+        # Luminous cyan-turquoise cabochon gem
+        gg = QRadialGradient(QPointF(jx - 2.0 * s, jy - 3.0 * s), 11.5 * s)
+        gg.setColorAt(0.0, _c("#CFFAFE"))
+        gg.setColorAt(0.32, _c("#22D3EE"))
+        gg.setColorAt(0.75, _c("#0891B2"))
+        gg.setColorAt(1.0, _c("#164E63"))
+        painter.setPen(QPen(_c("#0E7490", 180), 0.7 * s))
+        painter.setBrush(QBrush(gg))
+        painter.drawEllipse(QPointF(jx, jy), 5.9 * s, 8.9 * s)
+
+        # Crisp glossy white specular crescent on the cyan gem
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(_c("#FFFFFF", 210))
+        painter.drawEllipse(QPointF(jx - 1.8 * s, jy - 3.6 * s), 1.8 * s, 3.2 * s)
+
+    # 4. Signature Mr. Popo Coral-Red Smiling Lips + Cute Single White Tooth on OLED face!
+    mx, my, mz = pose.proj(0.0, 14.8, 37.0)
+    if mz > 10.0:
+        # Subtle foreshortening when turning head left/right
+        wx = (1.0 - 0.14 * abs(pose.tx)) * s
+        painter.save()
+        painter.translate(mx, my)
+
+        # Plump outer coral-red crescent lips
+        lips = QPainterPath()
+        lips.moveTo(-15.5 * wx, -2.5 * s)
+        lips.cubicTo(-9.0 * wx, -5.8 * s, 9.0 * wx, -5.8 * s, 15.5 * wx, -2.5 * s)
+        lips.cubicTo(18.5 * wx, -0.5 * s, 17.5 * wx, 5.0 * s, 12.0 * wx, 7.2 * s)
+        lips.cubicTo(5.0 * wx, 10.2 * s, -5.0 * wx, 10.2 * s, -12.0 * wx, 7.2 * s)
+        lips.cubicTo(-17.5 * wx, 5.0 * s, -18.5 * wx, -0.5 * s, -15.5 * wx, -2.5 * s)
+        lips.closeSubpath()
+
+        lg = QLinearGradient(0.0, -5.5 * s, 0.0, 9.5 * s)
+        lg.setColorAt(0.0, _c("#FF7A6B"))
+        lg.setColorAt(0.45, _c("#EF5345"))
+        lg.setColorAt(1.0, _c("#B92B20"))
+        painter.setPen(QPen(_c("#7F1D1D", 185), 0.9 * s))
+        painter.setBrush(QBrush(lg))
+        painter.drawPath(lips)
+
+        # Dark charcoal inner smile opening
+        cavity = QPainterPath()
+        cavity.moveTo(-11.2 * wx, -0.2 * s)
+        cavity.quadTo(0.0, 1.8 * s, 11.2 * wx, -0.2 * s)
+        cavity.cubicTo(8.0 * wx, 4.8 * s, -8.0 * wx, 4.8 * s, -11.2 * wx, -0.2 * s)
+        cavity.closeSubpath()
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(_c("#12141A"))
+        painter.drawPath(cavity)
+
+        # Single cute rounded white tooth peeking on the lower-right of the grin!
+        painter.setBrush(_c("#FFFFFF"))
+        painter.drawRoundedRect(QRectF(4.2 * wx, 0.2 * s, 3.8 * wx, 2.9 * s), 1.3 * s, 1.3 * s)
+
+        # Glossy lower lip catchlight
+        painter.setBrush(_c("#FECACA", 115))
+        painter.drawEllipse(QPointF(0.0, 6.4 * s), 6.2 * wx, 1.2 * s)
+        painter.restore()
+
+
+# =============================================================================
 # REGISTRY & PUBLIC 3-LAYER RENDER ENTRY POINTS
 # =============================================================================
 
 _HAT_LAYERS: dict[str, tuple[Callable, Callable, Callable]] = {
-    "wizard": (_wizard_back, _wizard_shadow, _wizard_front),
-    "caishen": (_caishen_back, _caishen_shadow, _caishen_front),
-    "watermelon": (_watermelon_back, _watermelon_shadow, _watermelon_front),
-    "lion": (_lion_back, _lion_shadow, _lion_front),
-    "bunny": (_bunny_back, _bunny_shadow, _bunny_front),
-    "afro": (_afro_back, _afro_shadow, _afro_front),
-    "pineapple": (_pineapple_back, _pineapple_shadow, _pineapple_front),
     "sprout_chick": (_sprout_chick_back, _sprout_chick_shadow, _sprout_chick_front),
-    "crown": (_crown_back, _crown_shadow, _crown_front),
-    "beret": (_beret_back, _beret_shadow, _beret_front),
     "cockroach": (_cockroach_back, _cockroach_shadow, _cockroach_front),
     "cowboy": (_cowboy_back, _cowboy_shadow, _cowboy_front),
     "beanie": (_beanie_back, _beanie_shadow, _beanie_front),
     "doom": (_doom_back, _doom_shadow, _doom_front),
     "christmas": (_christmas_back, _christmas_shadow, _christmas_front),
+    "ushanka": (_ushanka_back, _ushanka_shadow, _ushanka_front),
+    "liberty": (_liberty_back, _liberty_shadow, _liberty_front),
+    "wukong": (_wukong_back, _wukong_shadow, _wukong_front),
+    "sheep": (_sheep_back, _sheep_shadow, _sheep_front),
+    "judy": (_judy_back, _judy_shadow, _judy_front),
+    "popo": (_popo_back, _popo_shadow, _popo_front),
 }
 
 
@@ -2852,17 +2968,8 @@ def build_hat_icon(hat_key: str, size: int = 22) -> QIcon:
         back_fn, _, front_fn = _HAT_LAYERS[hat_key]
         s = px_size / 128.0
         y_off = px_size * 0.90
-        if hat_key == "caishen":
-            s = px_size / 148.0
-            y_off = px_size * 0.88
-        elif hat_key in ("wizard", "bunny"):
-            s = px_size / 118.0
-            y_off = px_size * 0.94
-        elif hat_key == "crown":
-            s = px_size / 96.0
-            y_off = px_size * 1.12
-        elif hat_key in ("cockroach", "doom"):
-            s = px_size / 146.0
+        if hat_key in ("cockroach", "doom", "sheep", "judy"):
+            s = px_size / 150.0
             y_off = px_size * 0.56
         elif hat_key == "christmas":
             s = px_size / 142.0
@@ -2870,6 +2977,18 @@ def build_hat_icon(hat_key: str, size: int = 22) -> QIcon:
         elif hat_key == "cowboy":
             s = px_size / 138.0
             y_off = px_size * 0.88
+        elif hat_key == "ushanka":
+            s = px_size / 156.0
+            y_off = px_size * 0.70
+        elif hat_key == "liberty":
+            s = px_size / 164.0
+            y_off = px_size * 0.78
+        elif hat_key == "wukong":
+            s = px_size / 118.0
+            y_off = px_size * 0.98
+        elif hat_key == "popo":
+            s = px_size / 156.0
+            y_off = px_size * 0.66
         pose = HeadPose3D(0.0, 0.08, s, sway=0.0, phase=0.0)
         painter.translate(px_size * 0.5, y_off)
         back_fn(painter, pose)

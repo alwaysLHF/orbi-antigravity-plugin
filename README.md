@@ -4,10 +4,10 @@
 
 ### Stop Alt-Tabbing to Check If Your AI Agent Finished.
 
-A pure-Python, zero-Electron floating desktop co-pilot for **Google Antigravity** — glance at live AI agent progress from your peripheral vision, wear 15 procedural 3D hats, enjoy 60 FPS live day/night weather VFX, and get polite break reminders that never interrupt flow.
+A pure-Python, zero-Electron floating desktop co-pilot for **Google Antigravity** — glance at live AI agent progress from your peripheral vision, wear 12 procedural 3D hats, enjoy 60 FPS live day/night weather VFX, and get polite break reminders that never interrupt flow.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-34D399.svg)](./LICENSE)
-[![Release](https://img.shields.io/badge/Version-v1.1.0-FBBF24.svg)](https://github.com/alwaysLHF/orbi-antigravity-plugin/releases)
+[![Release](https://img.shields.io/badge/Version-v1.2.0-FBBF24.svg)](https://github.com/alwaysLHF/orbi-antigravity-plugin/releases)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-38BDF8.svg)](#platform-support)
 [![Runtime](https://img.shields.io/badge/Pure%20PySide6-Zero%20Electron-A78BFA.svg)](#architecture--privacy)
 [![Privacy](https://img.shields.io/badge/Privacy-100%25%20Local%20Hooks-2DD4BF.svg)](#architecture--privacy)
@@ -22,7 +22,7 @@ A pure-Python, zero-Electron floating desktop co-pilot for **Google Antigravity*
 agy plugin install https://github.com/alwaysLHF/orbi-antigravity-plugin
 ```
 
-[Features](#why-orbi) · [3D Hats & Weather](#15-procedural-3d-hats--7-live-daynight-weather-vfx) · [Install](#quick-install--first-run) · [Architecture & Privacy](#architecture--privacy) · [中文简介](#中文简介-chinese-overview)
+[Features](#why-orbi) · [3D Hats & Weather](#12-procedural-3d-hats--7-live-daynight-weather-vfx) · [Install](#quick-install--first-run) · [Architecture & Privacy](#architecture--privacy) · [中文简介](#中文简介-chinese-overview)
 
 </div>
 
@@ -36,23 +36,23 @@ When an AI coding agent runs a 2-minute refactor or test suite, you switch to do
 | :--- | :--- | :--- |
 | **Long AI Agent Runs** | Compulsive Alt-Tabbing breaks flow | Peripheral-vision **cyan arc** (coding), **amber pulse** (error), and **starry eyes** (done) |
 | **Desktop Widget Bloat** | 250–400 MB Electron / Chromium apps | Pure **PySide6 `QPainter`** vector engine — zero Electron, zero browser runtime |
-| **Avatar Customization** | Flat 2D PNG stickers pasted on top | **15 procedural 3D spherical-wrapped hats & masks** synced 1:1 with cursor gaze |
+| **Avatar Customization** | Flat 2D PNG stickers pasted on top | **12 procedural 3D spherical-wrapped hats & masks** synced 1:1 with cursor gaze |
 | **Break & Health Timers** | Intrusive full-screen popups mid-compile | Waits politely while your AI is active, then glides to center for a **30s OLED countdown** |
 | **Code & Prompt Privacy** | Cloud telemetry or opaque background daemons | **100% local `hooks.json`** writes normalized state tags only — zero code ever leaves your disk |
 
 ---
 
-## 15 Procedural 3D Hats & 7 Live Day/Night Weather VFX
+## 12 Procedural 3D Hats & 7 Live Day/Night Weather VFX
 
 Every hat, mask, shadow, raindrop, snowflake, forked lightning bolt, and crescent moon is **100% procedurally drawn in Python with Qt `QPainter`** — zero PNG sprite sheets, razor-sharp at any DPI.
 
 <div align="center">
 
-![Orbi 15 Procedural 3D Hats & 7 Live Weather VFX](./assets/orbi-showcase.png)
+![Orbi 12 Procedural 3D Hats & 7 Live Weather VFX](./assets/orbi-showcase.png)
 
 </div>
 
-- **True 3D Spherical Projection (`app/hats.py`)**: Computes 3D head pose (`yaw`, `pitch`) every frame and renders in 3 depth layers (`draw_hat_back` → sphere-clipped ambient occlusion `draw_hat_shadow` → `draw_hat_front`). Includes **Dr. Doom Hood + Cut-out Iron Mask**, **Christmas Antler Hat + Rudolph Red Nose**, **Ace Cowboy**, **Wizard**, **Fortune Caishen**, **Lion Dance**, **Plush Bug**, **Sprout Chick**, **Knit Pom Beanie**, **Royal Crown**, **Artist Beret**, **Bunny Ears**, **Watermelon**, **Pineapple**, and **Afro**.
+- **True 3D Spherical Projection (`app/hats.py`)**: Computes 3D head pose (`yaw`, `pitch`) every frame and renders in 3 depth layers (`draw_hat_back` → sphere-clipped ambient occlusion `draw_hat_shadow` → `draw_hat_front`). Includes **Wukong Golden Headband**, **Lady Liberty Crown + Glowing Torch**, **Dr. Doom Hood + Cut-out Iron Mask**, **Mr. Popo Turban + Gold Hoops**, **Officer Bunny (with carrot & badge)**, **Shaun Sheep Plush**, **Ushanka (Red Star)**, **Christmas Antlers + Rudolph Red Nose**, **Ace Cowboy**, **Knit Pom Beanie**, **Plush Bug**, and **Sprout Chick**.
 - **Live Day/Night Weather VFX (`app/weather.py`)**: Syncs real-time local weather via free Open-Meteo (no API key) or lets you pick/type any city via the built-in searchable dropdown. Features 60 FPS animations for **Sunny** (*auto-switches to a glowing crescent moon & twinkling stars at night*), **Cloudy**, **Rain** (with crown splashes), **Thunderstorm** (with forked lightning), **Snow** (6-point crystals), **Wind**, and **Fog**, plus a 1-click ON/OFF toggle.
 - **Anti-Gravity Physics & Personality**: Switch live between **`0G` Zero-G Float**, **`-G` Ceiling Anti-Gravity**, and **`+G` Normal Gravity**. Fling Orbi across your screen to watch it bounce and pout, or pet it 3× fast to make it blush. Comes with 4 brushed-metal/ceramic hardware finishes (`Titanium / Obsidian / Glacier / Pearl`), 3 personalities (`Warm / Witty / Bubbly`), and automatic OS language detection (`English / 中文`).
 
@@ -125,7 +125,7 @@ Orbi is built to be auditable, tiny, and respectful of developer privacy:
 **Orbi** 是一款基于纯 Python (`PySide6`) 打造的反重力桌面 AI 伴侣插件，专为 **Google Antigravity** 设计（无需 Electron，轻巧低占内存，默认 100% 本地运行）：
 
 - **切屏不焦虑，余光知进度**：AI 写代码或执行长任务时，你可以放心切去浏览器或聊天窗口。瞄一眼 Orbi 即可掌握状态——蓝色旋转光弧表示正在思考/改代码，琥珀色提示报错，**星星眼 + 扩散光波**代表任务已完工。
-- **15 套纯数学 3D 立体头饰与面具**：非平面贴图，基于 3D 球面投影与视线 1:1 同步旋转（含毁灭博士铁面兜帽、圣诞麋鹿角 + 红鼻子、艾斯牛仔帽、财神帽、醒狮帽、毛绒虫虫、魔法帽、针织毛球帽等）。
+- **12 套纯数学 3D 立体头饰与面具**：非平面贴图，基于 3D 球面投影与视线 1:1 同步旋转（含黑神话紧箍咒、自由女神与发光火炬、毁灭博士铁面兜帽、波波先生头巾、警官兔、小黑羊、雷锋帽、圣诞麋鹿角 + 红鼻子、艾斯牛仔帽、小强套、毛线帽、蒜鸟帽）。
 - **实时昼夜天气动效（7 套 60 FPS）**：支持自动定位或下拉搜索/输入全国热门与全球城市；晴天夜晚自动切换为发光弯月与闪烁星辰，另有下雪、雷雨闪电、降雨水花、多云、大风、雾天，并支持一键开关。
 - **有温度的健康守护与自定义话题**：支持喝水/站立独立定时提醒（AI 忙碌时自动延后，不打断心流），点击后开启 30 秒屏幕倒计时；支持自定义关注话题与可选 RSS 联网资讯。
 - **一键安装**：

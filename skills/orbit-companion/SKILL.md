@@ -68,7 +68,7 @@ restart:
 
 Valid values:
 - `finish_key`: `"titanium"` (钛空银), `"obsidian"` (曜石黑), `"glacier"` (晴空蓝), `"pearl"` (陶瓷白)
-- `hat_key`: `"none"` (不戴帽), `"wizard"` (魔法帽), `"caishen"` (财神帽), `"watermelon"` (西瓜帽), `"lion"` (醒狮帽), `"bunny"` (兔耳帽), `"afro"` (爆炸头), `"pineapple"` (菠萝帽), `"sprout_chick"` (蒜鸟帽), `"crown"` (小皇冠), `"beret"` (画家帽), `"cockroach"` (小强套), `"cowboy"` (牛仔帽), `"beanie"` (毛线帽), `"doom"` (毁灭博士), `"christmas"` (圣诞帽)
+- `hat_key`: `"none"` (不戴帽), `"sprout_chick"` (蒜鸟帽), `"cockroach"` (小强套), `"cowboy"` (牛仔帽), `"beanie"` (毛线帽), `"doom"` (毁灭博士), `"christmas"` (圣诞帽), `"ushanka"` (雷锋帽), `"liberty"` (自由女神), `"wukong"` (紧箍咒), `"sheep"` (小黑羊), `"judy"` (警官兔), `"popo"` (波波先生)
 - `weather_enabled`: boolean (`true` / `false`)
 - `weather_mode`: `"auto"` (实时自动), `"sunny"` (晴天), `"cloudy"` (多云), `"rain"` (下雨), `"thunder"` (雷雨), `"snow"` (下雪), `"wind"` (大风), `"fog"` (雾天), `"off"` (关闭)
 - `weather_city`: string (empty `""` for auto IP geolocation, or any city name like `"北京"`, `"南京"`, `"Tokyo"`)
