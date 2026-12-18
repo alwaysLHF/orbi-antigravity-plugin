@@ -780,6 +780,161 @@ class SecretaryEngine:
         return ok, err
 
     # -------------------------------------------------------------------------
+    # Pending Plan Confirmation & Modification (Human-in-the-Loop Sheet Fill)
+    # -------------------------------------------------------------------------
+    def pending_plan_path(self) -> Path:
+        return self._reports_dir / "pending_plan_fill.json"
+
+    def get_pending_plan(self, task_id: str | None = None) -> dict[str, Any] | None:
+        path = self.pending_plan_path()
+        if not path.is_file():
+            return None
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            return None
+        if not isinstance(raw, dict):
+            return None
+        if task_id:
+            rec_tid = str(raw.get("task_id") or "").strip()
+            if rec_tid and rec_tid != task_id:
+                return None
+        return raw
+
+    def pending_plan_sig(self, task_id: str) -> str:
+        path = self.pending_plan_path()
+        if not path.is_file():
+            return ""
+        try:
+            mtime = int(path.stat().st_mtime)
+            data = self.get_pending_plan(task_id)
+            if not data:
+                return ""
+            return f"{mtime}:{data.get('status', '')}:{data.get('target_week', '')}"
+        except OSError:
+            return ""
+
+    def save_pending_plan(self, data: dict[str, Any]) -> bool:
+        path = self.pending_plan_path()
+        try:
+            self._reports_dir.mkdir(parents=True, exist_ok=True)
+            payload = dict(data)
+            payload["updated_at"] = _now_str()
+            tmp = path.with_suffix(".json.tmp")
+            tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+            os.replace(tmp, path)
+            return True
+        except OSError:
+            return False
+
+    def build_plan_fill_prompt(self, task: ScheduledTask, data: dict[str, Any], lang: str = "zh") -> str:
+        py_exe = sys.executable
+        if py_exe.lower().endswith("pythonw.exe"):
+            cand = Path(py_exe).with_name("python.exe")
+            if cand.exists():
+                py_exe = str(cand)
+
+        helper = str(self._report_helper)
+        data_file = str(self._path)
+        rep = str(data.get("report_path") or task.last_report_path or (self._reports_dir / f"task_{task.id}.md"))
+        plan_file = str(self.pending_plan_path())
+        sheet_url = str(data.get("sheet_url") or task.url or "")
+        sheet_name = str(data.get("sheet_name") or "目标工作表")
+        target_week = str(data.get("target_week") or "下周对应工作日列")
+        feedback = str(data.get("user_feedback") or "").strip()
+
+        member_lines: list[str] = []
+        for m in data.get("members") or []:
+            if not isinstance(m, dict):
+                continue
+            name = str(m.get("name") or "").strip()
+            if not name:
+                continue
+            plan = str(m.get("plan") or "").strip()
+            if plan:
+                indented = "\n  ".join(plan.splitlines())
+                member_lines.append(f"- **{name}**：\n  {indented}")
+            else:
+                member_lines.append(f"- **{name}**：（留空，跳过不填）")
+        members_block = "\n".join(member_lines) if member_lines else "（请读取 pending_plan_fill.json 中的 members 列表）"
+
+        feedback_block = (
+            f"\n【用户补充修改意见（最高优先级，务必先按此调整后再填表）】\n{feedback}\n"
+            if feedback
+            else "\n【用户补充修改意见】\n无额外修改，按上方已确认内容直接填入。\n"
+        )
+
+        return (
+            f"[Orbi Secretary Task - Phase 2 Confirmed Fill]\n"
+            f"任务：{task.title}（用户已确认计划，执行回填在线表格）\n"
+            f"目标在线表格：{sheet_url} （工作表：{sheet_name}）\n"
+            f"目标填写周 / 日期列：{target_week}\n"
+            f"草稿 JSON 路径：{plan_file}\n"
+            f"\n【用户已确认的人员计划】\n"
+            f"{members_block}\n"
+            f"{feedback_block}\n"
+            f"【执行步骤】\n"
+            f"1. 使用 browser 子代理打开目标在线表格：{sheet_url} 。如遇未登录或无编辑权限，立即停止并向 Orbi 上报 needs_attention 提示用户登录，切勿绕过认证。\n"
+            f"2. 在《{sheet_name}》工作表中定位目标周「{target_week}」对应的工作日列（跳过灰色周末列，沿用表内合并单元格样式），按人员列精准找到每位成员所在行。\n"
+            f"3. 若目标单元格已有非空内容且用户未在修改意见中要求覆盖，先暂停提示用户确认避免误覆盖；否则逐人填入确认后的计划（标注留空者跳过），并复核文档已保存。\n"
+            f"4. 将 {plan_file} 中的 status 更新为 \"filled\"，并在报告 {rep} 末尾追加本次在线表格回填结果记录。\n"
+            f"5. 完成后务必运行回调脚本更新 Orbi 秘书看板为已完成：\n"
+            f'   "{py_exe}" "{helper}" --kind task --id {task.id} --status done '
+            f'--summary "已按你的确认与修改将计划填入目标表格（{target_week}）" --report "{rep}" --data-file "{data_file}"\n'
+        )
+
+    def confirm_and_dispatch_plan_fill(
+        self,
+        task_id: str,
+        feedback: str = "",
+        updated_data: dict[str, Any] | None = None,
+        lang: str = "zh",
+    ) -> tuple[bool, str, str]:
+        """Saves user confirmation/modifications and dispatches Phase-2 online sheet fill."""
+        with self._lock:
+            task = self.get_task(task_id)
+            if task is None:
+                return False, "Task not found", ""
+
+            data = dict(updated_data) if isinstance(updated_data, dict) else dict(self.get_pending_plan(task_id) or {})
+            data["task_id"] = task.id
+            data["status"] = "confirmed"
+            data["confirmed_at"] = _now_str()
+            data["user_feedback"] = feedback.strip()
+            self.save_pending_plan(data)
+
+            report_path = Path(
+                str(data.get("report_path") or task.last_report_path or (self._reports_dir / f"task_{task.id}.md"))
+            )
+            prompt = self.build_plan_fill_prompt(task, data, lang=lang)
+
+            task.status = "running"
+            task.last_run_at = _now_str()
+            task.last_run_ts = time.time()
+            task.last_report_path = str(report_path)
+            task.last_summary = (
+                "已收到你的确认与修改，正在填入目标表格..."
+                if lang == "zh"
+                else "Confirmed — filling target sheet..."
+            )
+            self._known_statuses[f"task:{task.id}"] = "running"
+            self.save()
+
+        ok, err = self._spawn_agy_async("task", task.id, f"{task.title}（填表）", prompt, report_path, lang)
+        if not ok:
+            with self._lock:
+                t2 = self.get_task(task_id)
+                if t2:
+                    t2.status = "needs_attention"
+                    t2.last_summary = (
+                        "已保存修改并复制确认指令，请到 Antigravity 对话粘贴执行"
+                        if lang == "zh"
+                        else err
+                    )
+                    self.save()
+        return ok, err, prompt
+
+    # -------------------------------------------------------------------------
     # Executive Daily Briefing Generator
     # -------------------------------------------------------------------------
     def counts(self) -> dict[str, int]:

@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "orbit-companion",
   "displayName": "Orbi — Desktop AI Secretary & Companion",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "description": "Stop Alt-Tabbing to check your AI agent. Orbi is a zero-Electron desktop AI secretary, floating pet & productivity companion for Antigravity — run daily/weekly scheduled web tasks & native Automations, delegate to-dos in 1 click, open Markdown reports directly in File Preview, get custom morning/evening briefings, plus 30 hollow-line OLED expressions, 12 procedural 3D hats, live weather VFX & break reminders.",
   "author": {
     "name": "liuhongfei",

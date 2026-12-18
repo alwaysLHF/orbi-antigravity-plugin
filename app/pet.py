@@ -34,7 +34,7 @@ from persona import PERSONALITY_ORDER
 from physics import PetPhysics, ScreenBounds
 from renderer import POD_CY_RATIO, OrbitRenderer
 from secretary import SecretaryEngine
-from secretary_ui import SecretaryWindow, open_report_in_file_preview
+from secretary_ui import ReportViewerWindow, SecretaryWindow, _focus_antigravity_window, open_report_in_file_preview
 from settings_panel import OrbitSettingsPanel
 from themes import FINISH_ORDER, FINISHES, GravityMode, ShellFinish
 from topics import topic_display_name
@@ -201,6 +201,8 @@ class OrbitCompanionWindow(QWidget):
         self.settings_panel = OrbitSettingsPanel(self)
         self.secretary_window = SecretaryWindow(self)
         self.secretary_window.setWindowIcon(build_tray_icon(self.finish, self.hat_key))
+        self.report_window = ReportViewerWindow()
+        self.report_window.setWindowIcon(build_tray_icon(self.finish, self.hat_key))
         self._setup_tray()
         self._sync_window_position()
 
@@ -444,10 +446,6 @@ class OrbitCompanionWindow(QWidget):
 
         if _win32_has_visible_window_above(self, ignore_hwnds=ignore_for_pet or None):
             _win32_set_topmost(self, True)
-            if panel_vis:
-                _win32_set_topmost(self.settings_panel, True)
-        elif panel_vis and _win32_has_visible_window_above(self.settings_panel, ignore_hwnds=ignore_for_panel or None):
-            _win32_set_topmost(self.settings_panel, True)
 
     def _on_tick(self) -> None:
         now = time.perf_counter()
@@ -552,10 +550,10 @@ class OrbitCompanionWindow(QWidget):
                 if url:
                     if url.startswith("orbi-report://"):
                         rep_path = url[len("orbi-report://") :]
-                        if open_report_in_file_preview(rep_path):
-                            self.pet.show_bubble(
-                                tr(self.pet.lang, "sec_sent_preview", name=Path(rep_path).name),
-                                4.5,
+                        if rep_path and Path(rep_path).is_file():
+                            self.open_report_viewer(
+                                title=Path(rep_path).stem,
+                                report_path=rep_path,
                             )
                         else:
                             self.pet.show_bubble(tr(self.pet.lang, "sec_no_report"), 4.0)
@@ -881,10 +879,6 @@ class OrbitCompanionWindow(QWidget):
         self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, checked)
         self.show()
         _win32_set_topmost(self, checked)
-        if self.settings_panel.isVisible():
-            self.settings_panel.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, checked)
-            self.settings_panel.show()
-            _win32_set_topmost(self.settings_panel, checked)
         self.tray.setContextMenu(self._build_tray_menu())
 
     def _toggle_autostart(self, checked: bool) -> None:
@@ -1025,6 +1019,27 @@ class OrbitCompanionWindow(QWidget):
         self.secretary_window.setWindowIcon(build_tray_icon(self.finish, self.hat_key))
         self.secretary_window.open_board()
 
+    def open_report_viewer(
+        self,
+        title: str,
+        report_path: str,
+        subtitle: str = "",
+        fallback_summary: str = "",
+        url: str = "",
+    ) -> None:
+        # Silently queue to Antigravity File Preview (no focus stealing) while popping Orbi's instant HD viewer
+        if report_path:
+            open_report_in_file_preview(report_path, focus_agy=False)
+        self.report_window.setWindowIcon(build_tray_icon(self.finish, self.hat_key))
+        self.report_window.open_report(
+            lang=self.pet.lang,
+            title=title,
+            report_path=report_path,
+            subtitle=subtitle,
+            fallback_summary=fallback_summary,
+            url=url,
+        )
+
     def toggle_secretary_window(self) -> None:
         if self.secretary_window.isVisible() and not self.secretary_window.isMinimized():
             self.secretary_window.hide()
@@ -1076,6 +1091,29 @@ class OrbitCompanionWindow(QWidget):
         else:
             self.pet.set_mood("sad", 2.8)
             self.pet.show_bubble(tr(self.pet.lang, "sec_fail_toast", name=task.title, msg=err), 3.6)
+
+    def _confirm_plan_fill(self, task_id: str, feedback: str = "", updated_data: dict | None = None) -> None:
+        task = self.secretary.get_task(task_id)
+        if task is None:
+            return
+        ok, _err, prompt = self.secretary.confirm_and_dispatch_plan_fill(
+            task_id=task_id,
+            feedback=feedback,
+            updated_data=updated_data,
+            lang=self.pet.lang,
+        )
+        self._sync_secretary_dock_line()
+        if ok:
+            self.pet.set_mood("focus", 3.5)
+            self.pet.pulse_wave(max_radius=82.0, duration=0.55)
+            self.pet.show_bubble(tr(self.pet.lang, "sec_plan_dispatched", name=task.title), 3.6)
+        else:
+            cb = QGuiApplication.clipboard()
+            if cb and prompt:
+                cb.setText(prompt)
+            _focus_antigravity_window()
+            self.pet.set_mood("idea", 3.5)
+            self.pet.show_bubble(tr(self.pet.lang, "sec_plan_fallback_clip"), 5.5)
 
     def _add_secretary_todo(self, title: str, due_text: str = "") -> None:
         self.secretary.add_todo(title, due_text)
@@ -1246,7 +1284,6 @@ class OrbitCompanionWindow(QWidget):
         self.settings_panel.open_beside_pet()
         if self.always_on_top:
             _win32_set_topmost(self, True)
-            _win32_set_topmost(self.settings_panel, True)
 
     def toggle_settings_panel(self) -> None:
         if self.settings_panel.isVisible():
@@ -1266,6 +1303,7 @@ class OrbitCompanionWindow(QWidget):
             pass
         self.settings_panel.hide()
         self.secretary_window.hide()
+        self.report_window.hide()
         self.tray.hide()
         QApplication.quit()
 

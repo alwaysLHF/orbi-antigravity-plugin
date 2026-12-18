@@ -383,34 +383,6 @@ class CityComboBox(QComboBox):
         popup = self.view().window()
         if popup is not None:
             popup.raise_()
-            try:
-                import ctypes
-                import sys
-
-                if sys.platform == "win32":
-                    from ctypes import wintypes
-
-                    u32 = ctypes.windll.user32
-                    u32.SetWindowPos.argtypes = [
-                        wintypes.HWND,
-                        wintypes.HWND,
-                        ctypes.c_int,
-                        ctypes.c_int,
-                        ctypes.c_int,
-                        ctypes.c_int,
-                        wintypes.UINT,
-                    ]
-                    u32.SetWindowPos(
-                        wintypes.HWND(int(popup.winId())),
-                        wintypes.HWND(-1),  # HWND_TOPMOST
-                        0,
-                        0,
-                        0,
-                        0,
-                        0x0002 | 0x0001 | 0x0010,  # SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE
-                    )
-            except Exception:
-                pass
 
     def paintEvent(self, event) -> None:  # noqa: N802
         super().paintEvent(event)
@@ -442,7 +414,6 @@ class OrbitSettingsPanel(QWidget):
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.Tool
-            | Qt.WindowType.WindowStaysOnTopHint
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setWindowTitle("Orbit 控制中心")
