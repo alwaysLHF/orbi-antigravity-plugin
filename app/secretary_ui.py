@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+import ctypes
+from datetime import datetime, timezone
+import json
+import os
+import time
 import webbrowser
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -37,6 +42,136 @@ STATUS_COLORS = {
     "needs_attention": "#FBBF24",
     "failed": "#F87171",
 }
+
+
+def _focus_antigravity_window() -> bool:
+    """Brings the running Antigravity desktop window to the foreground on Windows."""
+    if os.name != "nt":
+        return False
+    try:
+        user32 = ctypes.windll.user32
+        kernel32 = ctypes.windll.kernel32
+        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        GW_OWNER = 4
+        SW_RESTORE = 9
+
+        matches: list[int] = []
+
+        @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+        def _enum_cb(hwnd, _lparam):
+            if not user32.IsWindowVisible(hwnd):
+                return True
+            if user32.GetWindow(hwnd, GW_OWNER):
+                return True
+            tlen = user32.GetWindowTextLengthW(hwnd)
+            if tlen <= 0:
+                return True
+
+            is_agy = False
+            pid = ctypes.c_ulong(0)
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            if pid.value:
+                hproc = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid.value)
+                if hproc:
+                    try:
+                        buf = ctypes.create_unicode_buffer(512)
+                        size = ctypes.c_ulong(len(buf))
+                        if kernel32.QueryFullProcessImageNameW(hproc, 0, buf, ctypes.byref(size)):
+                            if Path(buf.value).name.lower() == "antigravity.exe":
+                                is_agy = True
+                    finally:
+                        kernel32.CloseHandle(hproc)
+
+            if not is_agy:
+                tbuf = ctypes.create_unicode_buffer(tlen + 1)
+                user32.GetWindowTextW(hwnd, tbuf, tlen + 1)
+                if "antigravity" in tbuf.value.lower():
+                    is_agy = True
+
+            if is_agy:
+                matches.append(int(hwnd))
+                return False
+            return True
+
+        user32.EnumWindows(_enum_cb, 0)
+        if not matches:
+            return False
+
+        hwnd = matches[0]
+        if user32.IsIconic(hwnd):
+            user32.ShowWindow(hwnd, SW_RESTORE)
+        user32.BringWindowToTop(hwnd)
+        user32.SetForegroundWindow(hwnd)
+        return True
+    except Exception:
+        return False
+
+
+def _file_preview_data_dir() -> Path:
+    """Returns Antigravity's plugin_data directory for the file-preview MCP App."""
+    return Path.home() / ".gemini" / "antigravity" / "plugin_data" / "file-preview"
+
+
+def open_report_in_file_preview(report_path: str) -> bool:
+    """Hands a Markdown report directly to Antigravity's built-in '📄 文件预览' (file-preview) plugin."""
+    if not report_path:
+        return False
+    rp = Path(report_path)
+    if not rp.is_file():
+        return False
+
+    abs_str = str(rp.resolve())
+    data_dir = _file_preview_data_dir()
+    try:
+        data_dir.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        return False
+
+    # 1. Queue atomic pending_open.json so file-preview auto-opens the report
+    pending_file = data_dir / "pending_open.json"
+    pending_tmp = data_dir / "pending_open.json.tmp"
+    payload = {"path": abs_str, "ts": time.time(), "source": "orbit-companion"}
+    try:
+        pending_tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        os.replace(pending_tmp, pending_file)
+    except OSError:
+        return False
+
+    # 2. Pin to #1 in recent.json so even an already-idle or pre-reload panel lists it at top
+    recent_file = data_dir / "recent.json"
+    recent_tmp = data_dir / "recent.json.tmp"
+    try:
+        existing: list[dict] = []
+        if recent_file.is_file():
+            raw = json.loads(recent_file.read_text(encoding="utf-8"))
+            if isinstance(raw, list):
+                existing = [item for item in raw if isinstance(item, dict)]
+        filtered = [
+            item
+            for item in existing
+            if str(item.get("path", "")).lower() != abs_str.lower()
+        ]
+        filtered.insert(
+            0,
+            {
+                "path": abs_str,
+                "fileName": rp.name,
+                "ext": rp.suffix.lower(),
+                "size": rp.stat().st_size,
+                "openedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+            },
+        )
+        recent_tmp.write_text(
+            json.dumps(filtered[:30], ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        os.replace(recent_tmp, recent_file)
+    except Exception:
+        pass
+
+    # 3. Bring Antigravity window to foreground so the user sees File Preview immediately
+    _focus_antigravity_window()
+    return True
 
 DIALOG_QSS = """
 QLabel#DlgTitle {
@@ -186,6 +321,7 @@ class NewScheduledTaskDialog(_FrostedDialog):
         s_row.setSpacing(6)
         self.kind_combo = QComboBox()
         self.kind_combo.addItem(tr(lang, "sec_dlg_kind_daily"), "daily")
+        self.kind_combo.addItem(tr(lang, "sec_dlg_kind_weekly"), "weekly")
         self.kind_combo.addItem(tr(lang, "sec_dlg_kind_interval"), "interval")
         self.kind_combo.addItem(tr(lang, "sec_dlg_kind_manual"), "manual")
         self.kind_combo.currentIndexChanged.connect(self._on_kind_changed)
@@ -224,8 +360,12 @@ class NewScheduledTaskDialog(_FrostedDialog):
         kind = str(self.kind_combo.currentData() or "daily")
         if kind == "daily":
             self.val_edit.setEnabled(True)
-            if not self.val_edit.text().strip() or self.val_edit.text().strip().isdigit():
+            if not self.val_edit.text().strip() or self.val_edit.text().strip().isdigit() or " " in self.val_edit.text():
                 self.val_edit.setText("09:00")
+        elif kind == "weekly":
+            self.val_edit.setEnabled(True)
+            if " " not in self.val_edit.text().strip():
+                self.val_edit.setText("5 11:00")
         elif kind == "interval":
             self.val_edit.setEnabled(True)
             if ":" in self.val_edit.text() or not self.val_edit.text().strip():
@@ -901,15 +1041,12 @@ class SecretaryBoardWidget(QWidget):
         self._on_changed()
 
     def _on_brief_now(self) -> None:
-        headline, rep_path = self.host._announce_secretary_briefing()
-        dlg = SecretaryReportDialog(
-            lang=self.host.pet.lang,
-            title=tr(self.host.pet.lang, "sec_briefing"),
-            subtitle=headline,
-            report_path=rep_path,
-            parent=self.window(),
-        )
-        dlg.exec()
+        _headline, rep_path = self.host._announce_secretary_briefing()
+        lang = self.host.pet.lang
+        if open_report_in_file_preview(rep_path):
+            self.host.pet.show_bubble(tr(lang, "sec_sent_preview", name=Path(rep_path).name), 4.5)
+            return
+        self.host.pet.show_bubble(tr(lang, "sec_no_report"), 4.0)
 
     def _on_new_task(self) -> None:
         dlg = NewScheduledTaskDialog(self.host.pet.lang, parent=self.window())
@@ -941,20 +1078,10 @@ class SecretaryBoardWidget(QWidget):
         if t is None:
             return
         lang = self.host.pet.lang
-        sub = f"{t.schedule_display(lang)} · {tr(lang, f'sec_st_{t.status}')}"
-        if t.last_run_at:
-            sub += f" · {t.last_run_at}"
-        dlg = SecretaryReportDialog(
-            lang=lang,
-            title=t.title,
-            subtitle=sub,
-            report_path=t.last_report_path,
-            fallback_summary=t.last_summary,
-            url=t.url,
-            conv_id=t.last_conversation_id,
-            parent=self.window(),
-        )
-        dlg.exec()
+        if open_report_in_file_preview(t.last_report_path):
+            self.host.pet.show_bubble(tr(lang, "sec_sent_preview", name=Path(t.last_report_path).name), 4.5)
+            return
+        self.host.pet.show_bubble(tr(lang, "sec_no_report"), 4.0)
 
     def _on_add_todo(self) -> None:
         txt = self.todo_input.text().strip()
@@ -987,17 +1114,10 @@ class SecretaryBoardWidget(QWidget):
         if td is None:
             return
         lang = self.host.pet.lang
-        sub = f"{tr(lang, f'sec_st_{td.status}')}" + (f" · {td.due_text}" if td.due_text else "")
-        dlg = SecretaryReportDialog(
-            lang=lang,
-            title=td.title,
-            subtitle=sub,
-            report_path=td.last_report_path,
-            fallback_summary=td.last_summary,
-            conv_id=td.last_conversation_id,
-            parent=self.window(),
-        )
-        dlg.exec()
+        if open_report_in_file_preview(td.last_report_path):
+            self.host.pet.show_bubble(tr(lang, "sec_sent_preview", name=Path(td.last_report_path).name), 4.5)
+            return
+        self.host.pet.show_bubble(tr(lang, "sec_no_report"), 4.0)
 
 
 class SecretaryWindow(QWidget):

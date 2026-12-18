@@ -87,6 +87,14 @@ class ScheduledTask:
     def schedule_display(self, lang: str) -> str:
         if self.schedule_kind == "daily":
             return f"每天 {self.schedule_value}" if lang == "zh" else f"Daily {self.schedule_value}"
+        if self.schedule_kind == "weekly":
+            parts = self.schedule_value.strip().split()
+            wd = int(parts[0]) if parts and parts[0].isdigit() else 5
+            hm = parts[1] if len(parts) >= 2 else "11:00"
+            wd = max(1, min(7, wd))
+            zh_days = {1: "周一", 2: "周二", 3: "周三", 4: "周四", 5: "周五", 6: "周六", 7: "周日"}
+            en_days = {1: "Mon", 2: "Tue", 3: "Wed", 4: "Thu", 5: "Fri", 6: "Sat", 7: "Sun"}
+            return f"每{zh_days[wd]} {hm}" if lang == "zh" else f"Every {en_days[wd]} {hm}"
         if self.schedule_kind == "interval":
             mins = max(1, int(self.schedule_value) if self.schedule_value.isdigit() else 60)
             if mins >= 60 and mins % 60 == 0:
@@ -94,7 +102,23 @@ class ScheduledTask:
                 return f"每 {hrs} 小时" if lang == "zh" else f"Every {hrs}h"
             return f"每 {mins} 分钟" if lang == "zh" else f"Every {mins}m"
         if self.schedule_kind == "sidecar":
-            return self.schedule_value or ("定时自动化" if lang == "zh" else "Automation")
+            raw = (self.schedule_value or "").strip()
+            if raw:
+                expr = re.sub(r"^CRON_TZ=\S+\s+", "", raw)
+                parts = expr.split()
+                if len(parts) == 5:
+                    minute, hour, dom, mon, dow = parts
+                    if minute.isdigit() and hour.isdigit():
+                        hm = f"{int(hour):02d}:{int(minute):02d}"
+                        if dom == "*" and mon == "*" and dow == "*":
+                            return f"每天 {hm}" if lang == "zh" else f"Daily {hm}"
+                        if dom == "*" and mon == "*" and dow.isdigit():
+                            wd = 7 if int(dow) in (0, 7) else max(1, min(7, int(dow)))
+                            zh_days = {1: "周一", 2: "周二", 3: "周三", 4: "周四", 5: "周五", 6: "周六", 7: "周日"}
+                            en_days = {1: "Mon", 2: "Tue", 3: "Wed", 4: "Thu", 5: "Fri", 6: "Sat", 7: "Sun"}
+                            return f"每{zh_days[wd]} {hm}" if lang == "zh" else f"Every {en_days[wd]} {hm}"
+                return expr
+            return "定时自动化" if lang == "zh" else "Automation"
         return "仅手动" if lang == "zh" else "Manual"
 
 
@@ -272,7 +296,12 @@ class SecretaryEngine:
 
         changed = False
         with self._lock:
+            orbi_by_id = {t.id: t for t in self.scheduled_tasks if t.source == "orbi"}
+            orbi_by_title = {t.title.strip(): t for t in self.scheduled_tasks if t.source == "orbi" and t.title.strip()}
             by_sid = {t.sidecar_id: t for t in self.scheduled_tasks if t.source == "sidecar" and t.sidecar_id}
+            seen_sids: set[str] = set()
+            linked_sids: set[str] = set()
+
             for sub in sidecars_root.iterdir():
                 if not sub.is_dir():
                     continue
@@ -287,10 +316,27 @@ class SecretaryEngine:
                     continue
 
                 sid = sub.name
+                seen_sids.add(sid)
                 args = cfg.get("args") or []
                 cron_expr = str(args[0]) if args else ""
                 prompt_text = str(args[-1]) if len(args) >= 2 else str(cfg.get("description", ""))
-                disp = str(cfg.get("display_name") or sid)
+                disp = str(cfg.get("display_name") or sid).strip()
+
+                # If this Antigravity automation already reports back to an existing Orbi task
+                # (via `--kind task --id <id>` or matching title), link them instead of duplicating!
+                linked_orbi: ScheduledTask | None = None
+                id_m = re.search(r"--kind\s+task\s+--id\s+([A-Za-z0-9_-]+)", prompt_text)
+                if id_m and id_m.group(1) in orbi_by_id:
+                    linked_orbi = orbi_by_id[id_m.group(1)]
+                elif disp in orbi_by_title:
+                    linked_orbi = orbi_by_title[disp]
+
+                if linked_orbi is not None:
+                    linked_sids.add(sid)
+                    if linked_orbi.sidecar_id != sid:
+                        linked_orbi.sidecar_id = sid
+                        changed = True
+                    continue
 
                 # Extract first URL if present in prompt
                 url_m = re.search(r"https?://[^\s)\"'>]+", prompt_text)
@@ -340,6 +386,16 @@ class SecretaryEngine:
                     )
                     changed = True
 
+            # Remove duplicate sidecar cards that are already linked to an Orbi task (or removed on disk)
+            pruned = [
+                t
+                for t in self.scheduled_tasks
+                if not (t.source == "sidecar" and t.sidecar_id and (t.sidecar_id in linked_sids or t.sidecar_id not in seen_sids))
+            ]
+            if len(pruned) != len(self.scheduled_tasks):
+                self.scheduled_tasks = pruned
+                changed = True
+
             if changed:
                 self.save()
         return changed
@@ -359,7 +415,7 @@ class SecretaryEngine:
             id=uuid.uuid4().hex[:8],
             title=title.strip(),
             url=url.strip(),
-            schedule_kind=schedule_kind if schedule_kind in ("daily", "interval", "manual") else "daily",
+            schedule_kind=schedule_kind if schedule_kind in ("daily", "weekly", "interval", "manual") else "daily",
             schedule_value=schedule_value.strip() or "09:00",
             instructions=instructions.strip(),
             enabled=True,
@@ -456,14 +512,25 @@ class SecretaryEngine:
         return None
 
     # -------------------------------------------------------------------------
-    # Dispatch to Local Antigravity (`agentapi new-conversation`)
+    # Dispatch to Local Antigravity (`agy -p --output-format json`)
     # -------------------------------------------------------------------------
-    def _find_agentapi(self) -> list[str] | None:
-        exe = shutil.which("agentapi") or shutil.which("agentapi.bat")
+    def _find_agy_cli(self) -> str | None:
+        exe = shutil.which("agy") or shutil.which("agy.exe")
         if exe:
-            if exe.lower().endswith((".bat", ".cmd")):
-                return ["cmd.exe", "/c", exe]
-            return [exe]
+            return exe
+        candidates = [
+            Path(os.environ.get("LOCALAPPDATA", "")) / "agy" / "bin" / "agy.exe",
+            Path.home() / "AppData" / "Local" / "agy" / "bin" / "agy.exe",
+            Path.home() / ".local" / "bin" / "agy",
+            Path("/usr/local/bin/agy"),
+            Path("/opt/homebrew/bin/agy"),
+        ]
+        for cand in candidates:
+            try:
+                if cand.is_file():
+                    return str(cand)
+            except OSError:
+                continue
         return None
 
     def _build_dispatch_prompt(
@@ -503,16 +570,37 @@ class SecretaryEngine:
             f'--summary "<1-sentence concise outcome in {lang_hint}>" --report "{rep}" --data-file "{data_file}"\n'
         )
 
-    def _spawn_agentapi_async(self, kind: str, item_id: str, title: str, prompt: str, lang: str) -> tuple[bool, str]:
-        cmd_prefix = self._find_agentapi()
-        if not cmd_prefix:
-            err = "未找到本机 agentapi 命令" if lang == "zh" else "Local agentapi CLI not found"
+    def _extract_one_line_summary(self, text: str, lang: str) -> str:
+        for raw_line in text.splitlines():
+            s = raw_line.strip().lstrip("#*-•> ").strip()
+            if not s or s.startswith("|") or s.startswith("---"):
+                continue
+            if len(s) > 100:
+                return s[:97] + "..."
+            return s
+        return "执行完成，请点「报告」查看详情" if lang == "zh" else "Completed — click Report for details"
+
+    def _spawn_agy_async(
+        self, kind: str, item_id: str, title: str, prompt: str, report_path: Path, lang: str
+    ) -> tuple[bool, str]:
+        agy_exe = self._find_agy_cli()
+        if not agy_exe:
+            err = "未找到本机 agy 命令（请确认已安装 Antigravity CLI）" if lang == "zh" else "Local agy CLI not found"
             return False, err
 
-        full_cmd = cmd_prefix + ["new-conversation", f"--title=[Orbi] {title}", prompt]
+        full_cmd = [
+            agy_exe,
+            "-p",
+            prompt,
+            "--output-format",
+            "json",
+            "--print-timeout",
+            "10m",
+        ]
 
         def _worker() -> None:
             flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
+            started_ts = time.time()
             try:
                 proc = subprocess.run(
                     full_cmd,
@@ -520,34 +608,104 @@ class SecretaryEngine:
                     text=True,
                     encoding="utf-8",
                     errors="replace",
-                    timeout=35,
+                    timeout=630,
                     creationflags=flags,
                 )
-                combined = (proc.stdout or "") + "\n" + (proc.stderr or "")
-                conv_m = CONV_ID_RE.search(combined)
-                conv_id = conv_m.group(0) if conv_m else ""
+                stdout = (proc.stdout or "").strip()
+                stderr = (proc.stderr or "").strip()
 
+                payload: dict[str, Any] = {}
+                if stdout:
+                    try:
+                        payload = json.loads(stdout)
+                    except Exception:
+                        # Try parsing the last JSON object line if extra logs preceded it
+                        for line in reversed(stdout.splitlines()):
+                            line = line.strip()
+                            if line.startswith("{") and line.endswith("}"):
+                                try:
+                                    payload = json.loads(line)
+                                    break
+                                except Exception:
+                                    pass
+
+                conv_id = str(payload.get("conversation_id") or "").strip()
+                if not conv_id:
+                    cm = CONV_ID_RE.search(stdout + "\n" + stderr)
+                    conv_id = cm.group(0) if cm else ""
+                resp_text = str(payload.get("response") or "").strip()
+
+                # Reload latest disk state first in case secretary_report.py already updated it!
+                self.load()
                 with self._lock:
                     target = self.get_task(item_id) if kind == "task" else self.get_todo(item_id)
                     if target is None:
                         return
-                    if proc.returncode != 0:
-                        target.status = "failed"
-                        err_line = (proc.stderr or proc.stdout or f"exit {proc.returncode}").strip().splitlines()
-                        msg = err_line[-1][:110] if err_line else f"exit {proc.returncode}"
-                        target.last_summary = (f"派发失败：{msg}" if lang == "zh" else f"Dispatch failed: {msg}")
-                        self.save()
-                    else:
-                        if conv_id:
-                            target.last_conversation_id = conv_id
-                            self.save()
+                    if conv_id and not target.last_conversation_id:
+                        target.last_conversation_id = conv_id
+
+                    # If agent did not already write the report file during this run, save response as Markdown report!
+                    if resp_text:
+                        need_write_rep = (not report_path.exists()) or (report_path.stat().st_mtime < started_ts)
+                        if need_write_rep:
+                            try:
+                                report_path.write_text(f"# {title}\n\n{resp_text}\n", encoding="utf-8")
+                                target.last_report_path = str(report_path)
+                            except OSError:
+                                pass
+
+                    # If secretary_report.py already transitioned status out of 'running', preserve it!
+                    if target.status == "running":
+                        api_status = str(payload.get("status") or "").upper()
+                        if proc.returncode != 0 or (api_status and api_status != "SUCCESS"):
+                            target.status = "failed"
+                            err_lines = [
+                                ln.strip()
+                                for ln in (stderr or str(payload.get("error") or "") or stdout or f"exit {proc.returncode}").splitlines()
+                                if ln.strip()
+                            ]
+                            msg = err_lines[0][:110] if err_lines else f"status={api_status or proc.returncode}"
+                            target.last_summary = (
+                                f"执行失败：{msg}" if lang == "zh" else f"Execution failed: {msg}"
+                            )
+                        elif not resp_text:
+                            target.status = "needs_attention"
+                            target.last_summary = (
+                                "CLI 未返回内容（网页/登录类任务请使用 Antigravity 定时自动化或在对话中执行）"
+                                if lang == "zh"
+                                else "Empty CLI response (use Antigravity Automation for browser/logged-in tasks)"
+                            )
+                        else:
+                            low = resp_text.lower()
+                            needs_attn = any(
+                                kw in low
+                                for kw in (
+                                    "needs_attention",
+                                    "auth_required",
+                                    "captcha",
+                                    "需要登录",
+                                    "请先登录",
+                                    "扫码登录",
+                                    "验证码",
+                                    "无法连接",
+                                    "无法访问",
+                                )
+                            )
+                            target.status = "needs_attention" if needs_attn else "done"
+                            target.last_summary = self._extract_one_line_summary(resp_text, lang)
+                            if kind == "task":
+                                target.last_run_at = _now_str()
+                            elif target.status == "done":
+                                target.completed_at = _now_str()
+                    self.save()
             except Exception as exc:
+                self.load()
                 with self._lock:
                     target = self.get_task(item_id) if kind == "task" else self.get_todo(item_id)
-                    if target is not None:
+                    if target is not None and target.status == "running":
                         target.status = "failed"
                         target.last_summary = (
-                            f"派发异常：{str(exc)[:90]}" if lang == "zh" else f"Dispatch error: {str(exc)[:90]}"
+                            f"执行异常：{str(exc)[:90]}" if lang == "zh" else f"Execution error: {str(exc)[:90]}"
                         )
                         self.save()
 
@@ -577,7 +735,7 @@ class SecretaryEngine:
             self._known_statuses[f"task:{task.id}"] = "running"
             self.save()
 
-        ok, err = self._spawn_agentapi_async("task", task.id, task.title, prompt, lang)
+        ok, err = self._spawn_agy_async("task", task.id, task.title, prompt, report_path, lang)
         if not ok:
             with self._lock:
                 t2 = self.get_task(task_id)
@@ -611,7 +769,7 @@ class SecretaryEngine:
             self._known_statuses[f"todo:{td.id}"] = "running"
             self.save()
 
-        ok, err = self._spawn_agentapi_async("todo", td.id, td.title, prompt, lang)
+        ok, err = self._spawn_agy_async("todo", td.id, td.title, prompt, report_path, lang)
         if not ok:
             with self._lock:
                 td2 = self.get_todo(todo_id)
@@ -783,6 +941,14 @@ class SecretaryEngine:
                     continue
                 if t.schedule_kind == "daily":
                     if t.schedule_value == hm and t.last_slot_key != today_slot:
+                        t.last_slot_key = today_slot
+                        due_ids.append(t.id)
+                elif t.schedule_kind == "weekly":
+                    parts = t.schedule_value.strip().split()
+                    target_wd = int(parts[0]) if parts and parts[0].isdigit() else 5
+                    target_hm = parts[1] if len(parts) >= 2 else "11:00"
+                    # isoweekday(): 1=Mon .. 5=Fri .. 7=Sun
+                    if now_dt.isoweekday() == target_wd and target_hm == hm and t.last_slot_key != today_slot:
                         t.last_slot_key = today_slot
                         due_ids.append(t.id)
                 elif t.schedule_kind == "interval":

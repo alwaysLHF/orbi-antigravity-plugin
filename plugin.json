@@ -1,8 +1,9 @@
 {
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "orbit-companion",
   "displayName": "Orbi — Desktop AI Secretary & Companion",
-  "version": "1.4.0",
-  "description": "Stop Alt-Tabbing to check your AI agent. Orbi is a zero-Electron desktop AI secretary & floating companion for Antigravity — monitor scheduled web tasks, delegate to-dos to AI in 1 click, get custom daily briefings, plus 30 minimalist OLED expressions, 12 procedural 3D hats & 60 FPS live weather.",
+  "version": "1.4.1",
+  "description": "Stop Alt-Tabbing to check your AI agent. Orbi is a zero-Electron desktop AI secretary, floating pet & productivity companion for Antigravity — run daily/weekly scheduled web tasks & native Automations, delegate to-dos in 1 click, open Markdown reports directly in File Preview, get custom morning/evening briefings, plus 30 hollow-line OLED expressions, 12 procedural 3D hats, live weather VFX & break reminders.",
   "author": {
     "name": "liuhongfei",
     "url": "https://github.com/alwaysLHF"
@@ -11,8 +12,8 @@
   "repository": "https://github.com/alwaysLHF/orbi-antigravity-plugin",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
-    "召唤 Orbi 到桌面，打开秘书看板管理今日待办和定时网页任务",
-    "给 Orbi 戴上黑神话紧箍咒，打开 30 种空心线条情绪表情面板",
-    "设置每天 09:30 和 18:00 播报工作早晚报，开启 40 分钟喝水提醒"
+    "Launch Orbi and open the Desktop Secretary Board to track my to-dos & weekly web check tasks",
+    "Put the Wukong headband on Orbi and open the 30 hollow-line OLED expressions panel",
+    "Set Orbi daily work briefings for 09:30 and 18:00, with a 45-minute hydration reminder"
   ]
 }

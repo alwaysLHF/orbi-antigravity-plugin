@@ -34,7 +34,7 @@ from persona import PERSONALITY_ORDER
 from physics import PetPhysics, ScreenBounds
 from renderer import POD_CY_RATIO, OrbitRenderer
 from secretary import SecretaryEngine
-from secretary_ui import SecretaryReportDialog, SecretaryWindow
+from secretary_ui import SecretaryWindow, open_report_in_file_preview
 from settings_panel import OrbitSettingsPanel
 from themes import FINISH_ORDER, FINISHES, GravityMode, ShellFinish
 from topics import topic_display_name
@@ -552,14 +552,13 @@ class OrbitCompanionWindow(QWidget):
                 if url:
                     if url.startswith("orbi-report://"):
                         rep_path = url[len("orbi-report://") :]
-                        dlg = SecretaryReportDialog(
-                            lang=self.pet.lang,
-                            title=tr(self.pet.lang, "sec_dlg_report_title"),
-                            subtitle=self.pet.bubble_text,
-                            report_path=rep_path,
-                            parent=None,
-                        )
-                        dlg.exec()
+                        if open_report_in_file_preview(rep_path):
+                            self.pet.show_bubble(
+                                tr(self.pet.lang, "sec_sent_preview", name=Path(rep_path).name),
+                                4.5,
+                            )
+                        else:
+                            self.pet.show_bubble(tr(self.pet.lang, "sec_no_report"), 4.0)
                     else:
                         webbrowser.open(url)
                     self.pet.set_mood("happy", 1.8)
