@@ -1,8 +1,8 @@
 {
   "name": "orbit-companion",
-  "displayName": "Orbi — Anti-Gravity Companion",
-  "version": "1.3.0",
-  "description": "A living anti-gravity desktop companion for Antigravity — glance at live AI progress with 30 minimalist hollow-line OLED expressions, dress Orbi in 12 procedural 3D hats, enjoy live day/night weather VFX, and gentle health reminders.",
+  "displayName": "Orbi — Desktop AI Secretary & Companion",
+  "version": "1.4.0",
+  "description": "Stop Alt-Tabbing to check your AI agent. Orbi is a zero-Electron desktop AI secretary & floating companion for Antigravity — monitor scheduled web tasks, delegate to-dos to AI in 1 click, get custom daily briefings, plus 30 minimalist OLED expressions, 12 procedural 3D hats & 60 FPS live weather.",
   "author": {
     "name": "liuhongfei",
     "url": "https://github.com/alwaysLHF"
@@ -11,8 +11,8 @@
   "repository": "https://github.com/alwaysLHF/orbi-antigravity-plugin",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
-    "召唤 Orbi 到桌面，打开控制中心",
-    "把 Orbi 换成傲娇毒舌性格，跟我聊一句",
-    "给 Orbi 加上「AI」和「咖啡」主题，开启 40 分钟喝水提醒"
+    "召唤 Orbi 到桌面，打开秘书看板管理今日待办和定时网页任务",
+    "给 Orbi 戴上黑神话紧箍咒，打开 30 种空心线条情绪表情面板",
+    "设置每天 09:30 和 18:00 播报工作早晚报，开启 40 分钟喝水提醒"
   ]
 }

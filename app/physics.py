@@ -137,6 +137,10 @@ class PetPhysics:
         self.mood_locked: bool = False
         self._micro_mood_timer: float = random.uniform(14.0, 24.0)
 
+        # Compact live secretary status line shown in right-click quick dock
+        self.secretary_dock_line: str = ""
+        self.secretary_dock_accent: str = ""  # "" | "running" | "attention"
+
         # Floating status & speech bubble (with smooth typewriter reveal & optional news link)
         self.bubble_text: str = self.life.welcome_line(self.lang)
         self.bubble_timer: float = 4.2

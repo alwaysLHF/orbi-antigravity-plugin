@@ -131,13 +131,13 @@ class OrbitRenderer:
             painter, cx, toast_anchor_y, width, pet, finish, below=toast_below, max_h=height, hovered=bubble_hovered
         )
 
-        # 6. Floating Frosted-Glass Quick Bar
+        # 6. Floating Frosted-Glass Quick Bar (anchored to steady `cy` so it never bobs up/down with breathing!)
         if dock_progress > 0.02:
             dock_above = pet.near_bottom_edge and not pet.near_top_edge
             self._draw_quick_dock(
                 painter,
                 cx,
-                body_cy,
+                cy,
                 width,
                 height,
                 pet,
@@ -715,25 +715,62 @@ class OrbitRenderer:
             ("zero_g", "0G", tr(lang, "dock_zero_g"), pet.gravity_mode == GravityMode.ZERO_G, False),
             ("anti_g", "-G", tr(lang, "dock_anti_g"), pet.gravity_mode == GravityMode.ANTI_G, False),
             ("normal_g", "+G", tr(lang, "dock_normal_g"), pet.gravity_mode == GravityMode.NORMAL_G, False),
+            ("secretary", "B", tr(lang, "dock_secretary"), pet.secretary_dock_accent == "attention", False),
             ("settings", "S", tr(lang, "dock_settings"), False, False),
             ("launch", "L", tr(lang, "dock_launch"), False, False),
-            ("quit", "X", tr(lang, "dock_quit"), False, True),
         ]
+
+        # Build live 2-line vital + health countdown summary (same info as Control Center header)
+        emo = pet.life.current_emotion_label(pet.mood, pet.is_agy_busy, lang)
+        vital_line = tr(
+            lang,
+            "vital_fmt",
+            emotion=emo,
+            mood=int(round(pet.life.happiness)),
+            energy=int(round(pet.life.energy)),
+        )
+        cd_parts: list[str] = []
+        if pet.health_enabled and pet.water_enabled:
+            rem_w = max(1, int(math.ceil((pet.water_interval_min * 60.0 - pet.water_elapsed) / 60.0)))
+            cd_parts.append(tr(lang, "countdown_water", m=rem_w))
+        if pet.health_enabled and pet.stand_enabled:
+            rem_s = max(1, int(math.ceil((pet.stand_interval_min * 60.0 - pet.stand_elapsed) / 60.0)))
+            cd_parts.append(tr(lang, "countdown_stand", m=rem_s))
+        countdown_line = " · ".join(cd_parts) if cd_parts else tr(lang, "countdown_off")
+
+        info_font_1 = QFont("Microsoft YaHei UI", 8)
+        info_font_1.setWeight(QFont.Weight.DemiBold)
+        info_font_2 = QFont("Microsoft YaHei UI", 7.5)
+        fm1 = QFontMetrics(info_font_1)
+        fm2 = QFontMetrics(info_font_2)
+        line1_h = max(15.0, float(fm1.height()))
+        line2_h = max(14.0, float(fm2.height()))
 
         btn_w = 30.0
         btn_h = 28.0
-        gap = 3.0
-        pad_x = 6.0
-        pad_y = 5.0
-        total_w = len(items) * btn_w + (len(items) - 1) * gap + pad_x * 2
-        total_h = btn_h + pad_y * 2
+        gap = 4.0
+        pad_x = 11.0
+        pad_top = 8.0
+        pad_bot = 7.0
+        div_gap = 10.0
 
-        dock_x = max(6.0, min(width - total_w - 6.0, cx - total_w * 0.5))
-        offset_y = 56.0 * pet.scale
+        btn_row_w = len(items) * btn_w + (len(items) - 1) * gap
+        sec_line = pet.secretary_dock_line
+        has_sec = bool(sec_line)
+        line3_h = (line2_h + 2.0) if has_sec else 0.0
+        txt1_w = float(fm1.horizontalAdvance(vital_line))
+        txt2_w = float(fm2.horizontalAdvance(countdown_line))
+        txt3_w = float(fm2.horizontalAdvance(sec_line)) if has_sec else 0.0
+        text_w = max(txt1_w + 18.0, txt2_w + 4.0, txt3_w + 4.0)
+        total_w = min(float(width - 14), max(btn_row_w, text_w) + pad_x * 2)
+        total_h = pad_top + line1_h + 2.0 + line2_h + line3_h + div_gap + btn_h + pad_bot
+
+        dock_x = float(round(max(7.0, min(width - total_w - 7.0, cx - total_w * 0.5))))
+        offset_y = 54.0 * pet.scale
         if above:
-            dock_y = max(8.0, body_cy - offset_y - total_h + slide)
+            dock_y = float(round(max(6.0, body_cy - offset_y - total_h + slide)))
         else:
-            dock_y = min(height - total_h - 8.0, body_cy + offset_y + slide)
+            dock_y = float(round(min(height - total_h - 6.0, body_cy + offset_y + slide)))
 
         dock_rect = QRectF(dock_x, dock_y, total_w, total_h)
         self.last_dock_rect = dock_rect
@@ -741,17 +778,74 @@ class OrbitRenderer:
         painter.save()
         painter.setOpacity(ease)
 
-        painter.setBrush(QColor(13, 17, 25, 238))
+        # Frosted-glass card backdrop matching Control Center aesthetic
+        painter.setBrush(QColor(13, 17, 25, 240))
         painter.setPen(QPen(QColor(255, 255, 255, 42), 1.0))
-        painter.drawRoundedRect(dock_rect, total_h * 0.5, total_h * 0.5)
+        painter.drawRoundedRect(dock_rect, 15.0, 15.0)
+
+        # Line 1: subtle status dot + emotion / mood% / energy%
+        l1_y = dock_y + pad_top
+        inner_w = total_w - pad_x * 2
+        group_w = min(inner_w, txt1_w + 12.0)
+        group_x = dock_x + pad_x + (inner_w - group_w) * 0.5
+        dot_core, dot_glow_hex = self._effective_oled_colors(pet, finish)
+        dot_cx = group_x + 3.0
+        dot_cy = l1_y + line1_h * 0.5
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(_c(dot_glow_hex, 120))
+        painter.drawEllipse(QPointF(dot_cx, dot_cy), 3.8, 3.8)
+        painter.setBrush(_c(dot_core, 250))
+        painter.drawEllipse(QPointF(dot_cx, dot_cy), 2.1, 2.1)
+
+        painter.setFont(info_font_1)
+        painter.setPen(QColor(232, 240, 252, 245))
+        painter.drawText(
+            QRectF(group_x + 11.0, l1_y, max(10.0, group_w - 11.0), line1_h),
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+            vital_line,
+        )
+
+        # Line 2: hydration & stand-up countdowns
+        l2_y = l1_y + line1_h + 2.0
+        painter.setFont(info_font_2)
+        painter.setPen(QColor(150, 167, 194, 230))
+        painter.drawText(
+            QRectF(dock_x + pad_x, l2_y, total_w - pad_x * 2, line2_h),
+            Qt.AlignmentFlag.AlignCenter,
+            countdown_line,
+        )
+
+        # Optional Line 3: compact live secretary badge (to-dos / AI tasks / needs attention)
+        content_bottom = l2_y + line2_h
+        if has_sec:
+            l3_y = content_bottom + 2.0
+            if pet.secretary_dock_accent == "attention":
+                sec_col = QColor("#FBBF24")
+            elif pet.secretary_dock_accent == "running":
+                sec_col = QColor("#38BDF8")
+            else:
+                sec_col = QColor(175, 198, 228, 235)
+            painter.setFont(info_font_2)
+            painter.setPen(sec_col)
+            painter.drawText(
+                QRectF(dock_x + pad_x, l3_y, total_w - pad_x * 2, line2_h),
+                Qt.AlignmentFlag.AlignCenter,
+                sec_line,
+            )
+            content_bottom = l3_y + line2_h
+
+        # Thin hairline divider separating status info from quick action buttons
+        div_y = content_bottom + div_gap * 0.5
+        painter.setPen(QPen(QColor(255, 255, 255, 26), 1.0))
+        painter.drawLine(QPointF(dock_x + 12.0, div_y), QPointF(dock_x + total_w - 12.0, div_y))
 
         font = QFont("Microsoft YaHei UI", 8)
         font.setWeight(QFont.Weight.DemiBold)
         painter.setFont(font)
 
         buttons: list[DockButton] = []
-        cur_x = dock_x + pad_x
-        cur_y = dock_y + pad_y
+        cur_x = dock_x + (total_w - btn_row_w) * 0.5
+        cur_y = content_bottom + div_gap
 
         for key, label, tooltip, active, danger in items:
             brect = QRectF(cur_x, cur_y, btn_w, btn_h)
@@ -800,7 +894,14 @@ class OrbitRenderer:
         painter.setPen(pen)
         painter.setBrush(Qt.BrushStyle.NoBrush)
 
-        if key == "settings":
+        if key == "secretary":
+            # Crisp minimalist clipboard/board icon for Secretary Board
+            painter.drawRoundedRect(QRectF(cx - 4.8, cy - 5.2, 9.6, 11.2), 1.8, 1.8)
+            painter.drawLine(QPointF(cx - 2.2, cy - 5.2), QPointF(cx + 2.2, cy - 5.2))
+            painter.drawLine(QPointF(cx - 2.4, cy - 1.2), QPointF(cx + 2.4, cy - 1.2))
+            painter.drawLine(QPointF(cx - 2.4, cy + 1.8), QPointF(cx + 1.8, cy + 1.8))
+
+        elif key == "settings":
             # Crisp minimalist 6-tooth gear icon for Control Center
             painter.drawEllipse(QPointF(cx, cy), 4.0, 4.0)
             for i in range(6):

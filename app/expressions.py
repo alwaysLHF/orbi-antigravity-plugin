@@ -445,15 +445,18 @@ def draw_expression(
     elif mood == "thinking":
         gaze_x = (1.6 + math.sin(dot_phase * 0.8) * 1.8) * s
         for side in (-1, 1):
-            capsule(cx + side * eye_sep + gaze_x, eye_y - 2.2 * s, 8.6, 13.6, allow_blink=True)
-        # Animated 3-dot ellipsis below eyes
+            capsule(cx + side * eye_sep + gaze_x, eye_y - 2.8 * s, 8.6, 13.6, allow_blink=True)
+        # Sleek minimalist pulsing ellipsis positioned lower on the OLED chin
+        painter.setPen(Qt.PenStyle.NoPen)
         for idx in (-1, 0, 1):
-            dx = cx + idx * 6.4 * s
+            dx = cx + idx * 6.0 * s
             w = 0.5 + 0.5 * math.sin(dot_phase * 1.6 - idx * 0.9)
-            dy = eye_y + (11.5 - w * 2.0) * s
-            dp = QPainterPath()
-            dp.addEllipse(QPointF(dx, dy), (1.3 + 0.4 * w) * s, (1.3 + 0.4 * w) * s)
-            draw_oled_stroke(painter, dp, 1.4 * s, c_hex, g_hex)
+            dy = eye_y + (16.4 - w * 1.5) * s
+            r = (1.25 + 0.55 * w) * s
+            painter.setBrush(_c(g_hex, int(35 + 55 * w)))
+            painter.drawEllipse(QPointF(dx, dy), r * 1.9, r * 1.9)
+            painter.setBrush(_c(c_hex, int(115 + 140 * w)))
+            painter.drawEllipse(QPointF(dx, dy), r, r)
 
     elif mood == "idea":
         for side in (-1, 1):

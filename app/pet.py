@@ -33,6 +33,8 @@ from i18n import SUPPORTED_LANG_MODES, resolve_language, tr
 from persona import PERSONALITY_ORDER
 from physics import PetPhysics, ScreenBounds
 from renderer import POD_CY_RATIO, OrbitRenderer
+from secretary import SecretaryEngine
+from secretary_ui import SecretaryReportDialog, SecretaryWindow
 from settings_panel import OrbitSettingsPanel
 from themes import FINISH_ORDER, FINISHES, GravityMode, ShellFinish
 from topics import topic_display_name
@@ -169,8 +171,10 @@ class OrbitCompanionWindow(QWidget):
         start_y = (geo.top() + geo.height() * 0.44) if geo else 460.0
 
         self.pet = PetPhysics(start_x, start_y, data_dir=self._data_dir)
+        self.secretary = SecretaryEngine(data_dir=self._data_dir)
         self._load_settings()
         self.pet.lang = resolve_language(self.lang_mode)
+        self._sync_secretary_dock_line()
         self.pet.topics.refresh_due_async(self.pet.lang)
         self.pet.weather.refresh_due_async()
         self.pet.show_bubble(self.pet.life.welcome_line(self.pet.lang), duration=4.2)
@@ -195,6 +199,8 @@ class OrbitCompanionWindow(QWidget):
 
         self._setup_window()
         self.settings_panel = OrbitSettingsPanel(self)
+        self.secretary_window = SecretaryWindow(self)
+        self.secretary_window.setWindowIcon(build_tray_icon(self.finish, self.hat_key))
         self._setup_tray()
         self._sync_window_position()
 
@@ -213,6 +219,12 @@ class OrbitCompanionWindow(QWidget):
         self._status_timer.timeout.connect(self._poll_agy_status)
         self._status_timer.start()
         self._poll_agy_status(initial=True)
+
+        # Secretary watcher: polls AI task callbacks, due scheduled web tasks, and custom daily briefings
+        self._secretary_timer = QTimer(self)
+        self._secretary_timer.setInterval(2000)
+        self._secretary_timer.timeout.connect(self._poll_secretary)
+        self._secretary_timer.start()
 
         # Settings file hot-reload watcher (allows Antigravity skill commands to update live settings!)
         self._last_settings_mtime: int = self._settings_mtime()
@@ -362,7 +374,7 @@ class OrbitCompanionWindow(QWidget):
             QSystemTrayIcon.ActivationReason.Trigger,
             QSystemTrayIcon.ActivationReason.DoubleClick,
         ):
-            self.recenter_pet()
+            self.open_secretary_window()
 
     def _active_screen_bounds(self) -> ScreenBounds:
         pt = QPointF(self.pet.x, self.pet.y).toPoint()
@@ -415,18 +427,26 @@ class OrbitCompanionWindow(QWidget):
     def _enforce_topmost(self) -> None:
         if not self.always_on_top or not self.isVisible():
             return
-        # Never push our windows above an active dropdown / context menu popup!
-        if QApplication.activePopupWidget() is not None or self.settings_panel.wx_city_combo.view().isVisible():
+        # Never push our windows above an active modal dialog, popup menu, or dropdown!
+        if (
+            QApplication.activeModalWidget() is not None
+            or QApplication.activePopupWidget() is not None
+            or self.settings_panel.wx_city_combo.view().isVisible()
+        ):
             return
         panel_vis = self.settings_panel.isVisible()
         panel_hwnd = int(self.settings_panel.winId()) if panel_vis else 0
         pet_hwnd = int(self.winId())
+        sec_hwnd = int(self.secretary_window.winId()) if self.secretary_window.isVisible() else 0
 
-        if _win32_has_visible_window_above(self, ignore_hwnds={panel_hwnd} if panel_hwnd else None):
+        ignore_for_pet = {h for h in (panel_hwnd, sec_hwnd) if h}
+        ignore_for_panel = {h for h in (pet_hwnd, sec_hwnd) if h}
+
+        if _win32_has_visible_window_above(self, ignore_hwnds=ignore_for_pet or None):
             _win32_set_topmost(self, True)
             if panel_vis:
                 _win32_set_topmost(self.settings_panel, True)
-        elif panel_vis and _win32_has_visible_window_above(self.settings_panel, ignore_hwnds={pet_hwnd}):
+        elif panel_vis and _win32_has_visible_window_above(self.settings_panel, ignore_hwnds=ignore_for_panel or None):
             _win32_set_topmost(self.settings_panel, True)
 
     def _on_tick(self) -> None:
@@ -520,10 +540,28 @@ class OrbitCompanionWindow(QWidget):
         local_pos = event.position()
 
         if event.button() == Qt.MouseButton.LeftButton:
+            # Always prioritize visible quick-dock buttons first so bubbles never steal clicks!
+            btn_key = self._hit_dock_button(local_pos)
+            if btn_key is not None:
+                self._trigger_dock_action(btn_key)
+                event.accept()
+                return
+
             if self._hit_clickable_bubble(local_pos):
                 url = self.pet.bubble_url
                 if url:
-                    webbrowser.open(url)
+                    if url.startswith("orbi-report://"):
+                        rep_path = url[len("orbi-report://") :]
+                        dlg = SecretaryReportDialog(
+                            lang=self.pet.lang,
+                            title=tr(self.pet.lang, "sec_dlg_report_title"),
+                            subtitle=self.pet.bubble_text,
+                            report_path=rep_path,
+                            parent=None,
+                        )
+                        dlg.exec()
+                    else:
+                        webbrowser.open(url)
                     self.pet.set_mood("happy", 1.8)
                     self.pet.pulse_wave(max_radius=74.0, duration=0.45)
                 event.accept()
@@ -537,12 +575,6 @@ class OrbitCompanionWindow(QWidget):
             ):
                 # Clicking a plain long-staying speech bubble gently fades it out early
                 self.pet.bubble_timer = 0.35
-                event.accept()
-                return
-
-            btn_key = self._hit_dock_button(local_pos)
-            if btn_key is not None:
-                self._trigger_dock_action(btn_key)
                 event.accept()
                 return
 
@@ -638,6 +670,9 @@ class OrbitCompanionWindow(QWidget):
         elif key == "normal_g":
             self._select_gravity(GravityMode.NORMAL_G)
             self.dock_open = False
+        elif key == "secretary":
+            self.dock_open = False
+            self.toggle_secretary_window()
         elif key == "settings":
             self.dock_open = False
             self.toggle_settings_panel()
@@ -651,6 +686,10 @@ class OrbitCompanionWindow(QWidget):
         lang = self.pet.lang
         menu = QMenu(self)
         menu.setStyleSheet(MENU_STYLESHEET)
+
+        open_sec_act = QAction(tr(lang, "tray_open_secretary"), menu)
+        open_sec_act.triggered.connect(self.open_secretary_window)
+        menu.addAction(open_sec_act)
 
         open_panel_act = QAction(tr(lang, "tray_open_panel"), menu)
         open_panel_act.triggered.connect(self.open_settings_panel)
@@ -916,6 +955,156 @@ class OrbitCompanionWindow(QWidget):
         self.pet.set_mood("idle", 0.5, force=True)
         self.pet.show_bubble(tr(self.pet.lang, "mood_auto_toast"), 2.0)
 
+    # --- Secretary / Work Assistant actions ---
+    def _sync_secretary_dock_line(self) -> None:
+        c = self.secretary.counts()
+        lang = self.pet.lang
+        if c["total_tasks"] == 0 and c["open_todos"] == 0:
+            self.pet.secretary_dock_line = ""
+            self.pet.secretary_dock_accent = ""
+            return
+        if c["needs_attention"] > 0:
+            self.pet.secretary_dock_line = tr(lang, "sec_dock_attn", todos=c["open_todos"], attn=c["needs_attention"])
+            self.pet.secretary_dock_accent = "attention"
+        elif c["running"] > 0:
+            self.pet.secretary_dock_line = tr(lang, "sec_dock_run", todos=c["open_todos"], run=c["running"])
+            self.pet.secretary_dock_accent = "running"
+        else:
+            self.pet.secretary_dock_line = tr(
+                lang, "sec_dock_fmt", todos=c["open_todos"], done=c["done_tasks"], total=c["total_tasks"]
+            )
+            self.pet.secretary_dock_accent = ""
+
+    def _poll_secretary(self) -> None:
+        events = self.secretary.poll(self.pet.lang)
+        self._sync_secretary_dock_line()
+        if not events:
+            if self.secretary_window.isVisible():
+                self.secretary_window.sync_from_host()
+            return
+
+        lang = self.pet.lang
+        for ev in events:
+            self.pet.wake_up()
+            url_arg = f"orbi-report://{ev.report_path}" if ev.report_path else (ev.url or None)
+            if ev.kind == "briefing":
+                self.pet.set_mood("idea", 4.5)
+                self.pet.pulse_wave(max_radius=88.0, duration=0.65)
+                self.pet.show_bubble(ev.summary, duration=120.0, url=url_arg)
+            elif ev.kind in ("task_attention", "todo_attention"):
+                self.pet.set_mood("surprised", 5.0)
+                self.pet.pulse_wave(max_radius=90.0, duration=0.65)
+                self.pet.show_bubble(
+                    tr(lang, "sec_attn_toast", name=ev.title, msg=ev.summary),
+                    duration=120.0,
+                    url=url_arg,
+                )
+            elif ev.kind == "task_failed":
+                self.pet.set_mood("sad", 4.2)
+                self.pet.pulse_wave(max_radius=82.0, duration=0.55)
+                self.pet.show_bubble(
+                    tr(lang, "sec_fail_toast", name=ev.title, msg=ev.summary),
+                    duration=90.0,
+                    url=url_arg,
+                )
+            elif ev.kind in ("task_done", "todo_done"):
+                self.pet.set_mood("starry", 3.6)
+                self.pet.pulse_wave(max_radius=82.0, duration=0.55)
+                self.pet.emit_burst(10, speed_min=45, speed_max=135, accent=True)
+                self.pet.show_bubble(
+                    tr(lang, "sec_done_toast", name=ev.title, msg=ev.summary),
+                    duration=60.0,
+                    url=url_arg,
+                )
+
+        if self.settings_panel.isVisible():
+            self.settings_panel.sync_from_host()
+        if self.secretary_window.isVisible():
+            self.secretary_window.sync_from_host(force_rebuild=True)
+
+    def open_secretary_window(self) -> None:
+        self.secretary_window.setWindowIcon(build_tray_icon(self.finish, self.hat_key))
+        self.secretary_window.open_board()
+
+    def toggle_secretary_window(self) -> None:
+        if self.secretary_window.isVisible() and not self.secretary_window.isMinimized():
+            self.secretary_window.hide()
+        else:
+            self.open_secretary_window()
+
+    def _toggle_secretary_briefing(self) -> None:
+        nxt = not self.secretary.briefing_enabled
+        self.secretary.set_briefing_config(nxt)
+        self.pet.show_bubble(tr(self.pet.lang, "sec_briefing_on" if nxt else "sec_briefing_off"), 2.4)
+
+    def _update_secretary_briefing_times(self, raw_times: str) -> None:
+        from secretary import parse_briefing_times
+
+        parsed = parse_briefing_times(raw_times)
+        if not parsed:
+            self.pet.set_mood("confused", 2.0)
+            self.pet.show_bubble(tr(self.pet.lang, "sec_briefing_invalid"), 2.8)
+            return
+        self.secretary.set_briefing_config(self.secretary.briefing_enabled, raw_times)
+        self.pet.set_mood("happy", 2.0)
+        self.pet.show_bubble(tr(self.pet.lang, "sec_briefing_saved", times=", ".join(parsed)), 2.8)
+
+    def _announce_secretary_briefing(self) -> tuple[str, str]:
+        headline, rep_path = self.secretary.generate_briefing(self.pet.lang)
+        self.pet.set_mood("idea", 3.5)
+        self.pet.pulse_wave(max_radius=82.0, duration=0.55)
+        self.pet.show_bubble(headline, duration=90.0, url=f"orbi-report://{rep_path}")
+        return headline, rep_path
+
+    def _add_scheduled_task(
+        self, title: str, url: str, schedule_kind: str, schedule_value: str, instructions: str
+    ) -> None:
+        self.secretary.add_scheduled_task(title, url, schedule_kind, schedule_value, instructions)
+        self._sync_secretary_dock_line()
+        self.pet.set_mood("happy", 2.0)
+        self.pet.show_bubble(tr(self.pet.lang, "sec_task_added", name=title), 2.5)
+
+    def _run_scheduled_task(self, task_id: str) -> None:
+        task = self.secretary.get_task(task_id)
+        if task is None:
+            return
+        ok, err = self.secretary.dispatch_scheduled_task(task_id, lang=self.pet.lang)
+        self._sync_secretary_dock_line()
+        if ok:
+            self.pet.set_mood("focus", 3.2)
+            self.pet.pulse_wave(max_radius=80.0, duration=0.5)
+            self.pet.show_bubble(tr(self.pet.lang, "sec_dispatched", name=task.title), 3.2)
+        else:
+            self.pet.set_mood("sad", 2.8)
+            self.pet.show_bubble(tr(self.pet.lang, "sec_fail_toast", name=task.title, msg=err), 3.6)
+
+    def _add_secretary_todo(self, title: str, due_text: str = "") -> None:
+        self.secretary.add_todo(title, due_text)
+        self._sync_secretary_dock_line()
+        self.pet.set_mood("wink", 1.6)
+
+    def _toggle_secretary_todo(self, todo_id: str) -> None:
+        td = self.secretary.toggle_todo_done(todo_id)
+        self._sync_secretary_dock_line()
+        if td and td.status == "done":
+            self.pet.set_mood("happy", 2.2)
+            self.pet.emit_burst(8, speed_min=45, speed_max=120, accent=True)
+            self.pet.show_bubble(tr(self.pet.lang, "sec_todo_done_toast", name=td.title), 2.4)
+
+    def _delegate_secretary_todo(self, todo_id: str) -> None:
+        td = self.secretary.get_todo(todo_id)
+        if td is None:
+            return
+        ok, err = self.secretary.delegate_todo_to_ai(todo_id, lang=self.pet.lang)
+        self._sync_secretary_dock_line()
+        if ok:
+            self.pet.set_mood("focus", 3.2)
+            self.pet.pulse_wave(max_radius=80.0, duration=0.5)
+            self.pet.show_bubble(tr(self.pet.lang, "sec_dispatched", name=td.title), 3.2)
+        else:
+            self.pet.set_mood("sad", 2.8)
+            self.pet.show_bubble(tr(self.pet.lang, "sec_fail_toast", name=td.title, msg=err), 3.6)
+
     def _toggle_weather(self, checked: bool) -> None:
         self.pet.weather.enabled = checked
         if checked and self.pet.weather.mode == "auto":
@@ -1028,8 +1217,11 @@ class OrbitCompanionWindow(QWidget):
         self._save_settings()
         self.tray.setToolTip(tr(self.pet.lang, "tray_tooltip"))
         self.tray.setContextMenu(self._build_tray_menu())
+        self._sync_secretary_dock_line()
         if self.settings_panel.isVisible():
             self.settings_panel.sync_from_host()
+        if self.secretary_window.isVisible():
+            self.secretary_window.sync_from_host(force_rebuild=True)
         self.pet.pulse_wave(max_radius=74.0, duration=0.45)
         lname = tr(self.pet.lang, f"lang_{mode}")
         self.pet.show_bubble(tr(self.pet.lang, "lang_switched", name=lname), 2.0)
@@ -1074,6 +1266,7 @@ class OrbitCompanionWindow(QWidget):
         except Exception:
             pass
         self.settings_panel.hide()
+        self.secretary_window.hide()
         self.tray.hide()
         QApplication.quit()
 
