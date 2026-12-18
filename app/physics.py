@@ -131,9 +131,11 @@ class PetPhysics:
         self.near_top_edge: bool = False
         self.near_bottom_edge: bool = False
 
-        # OLED mood state
+        # OLED mood state (30 hollow-line expressions + optional preview lock)
         self.mood: str = "happy"
         self.mood_timer: float = 1.8
+        self.mood_locked: bool = False
+        self._micro_mood_timer: float = random.uniform(14.0, 24.0)
 
         # Floating status & speech bubble (with smooth typewriter reveal & optional news link)
         self.bubble_text: str = self.life.welcome_line(self.lang)
@@ -219,11 +221,19 @@ class PetPhysics:
         # Keep spoken topic / news bubbles visible for 1.5–2 minutes so the user won't miss them
         self.show_bubble(item.text, duration=120.0 if item.url else 90.0, url=item.url)
 
-    def set_mood(self, mood: str, duration: float = 1.8) -> None:
+    def set_mood(self, mood: str, duration: float = 1.8, *, force: bool = False) -> None:
+        if self.mood_locked and not force:
+            return
         self.mood = mood
         self.mood_timer = duration
         if mood != "sleepy":
             self.idle_seconds = 0.0
+
+    def set_mood_preview(self, mood: str, lock: bool = False) -> None:
+        self.mood_locked = lock
+        self.mood = mood
+        self.mood_timer = 0.0 if lock else 15.0
+        self.idle_seconds = 0.0
 
     def pulse_wave(self, max_radius: float = 78.0, duration: float = 0.55) -> None:
         self.waves.append(WaveRing(radius=self.BASE_RADIUS, max_radius=max_radius, life=duration, max_life=duration))
@@ -258,7 +268,8 @@ class PetPhysics:
             self.show_bubble(self.life.on_task_warning(self.lang) if self.life.chatter_enabled else (label or tr(self.lang, "agy_warning")), duration=3.6)
         elif state == "done":
             mood, line = self.life.on_task_done(self.lang)
-            self.set_mood(mood, 4.0)
+            mood = random.choice([mood, "starry", "party", "fire", "laugh"])
+            self.set_mood(mood, 4.2)
             self.pulse_wave(max_radius=88.0, duration=0.65)
             self.sx, self.sy = 1.09, 0.92
             if self.gravity_mode == GravityMode.NORMAL_G:
@@ -268,7 +279,7 @@ class PetPhysics:
             self.emit_burst(12, speed_min=55, speed_max=150, accent=True)
             self.show_bubble(line, duration=4.6)
         elif state == "error":
-            self.set_mood("dizzy", 2.8)
+            self.set_mood(random.choice(["dizzy", "sweat", "confused", "sad"]), 3.0)
             self.pulse_wave(max_radius=82.0, duration=0.55)
             self.show_bubble(label or tr(self.lang, "agy_error"), duration=3.8)
         elif state == "canceled":
@@ -606,10 +617,29 @@ class PetPhysics:
             if self.bubble_typed < len(self.bubble_text):
                 self.bubble_typed = min(float(len(self.bubble_text)), self.bubble_typed + dt * 26.0)
 
-        if not self.dragging and self.mood_timer > 0:
+        if not self.dragging and not self.mood_locked and self.mood_timer > 0:
             self.mood_timer = max(0.0, self.mood_timer - dt)
             if self.mood_timer == 0.0 and self.mood != "sleepy":
                 self.mood = "idle"
+
+        # Occasional spontaneous micro-expressions from the 30-emotion library while idle
+        if (
+            not self.dragging
+            and not self.mood_locked
+            and not self.is_agy_busy
+            and self.active_reminder is None
+            and self.mood == "idle"
+        ):
+            self._micro_mood_timer -= dt
+            if self._micro_mood_timer <= 0.0:
+                self._micro_mood_timer = random.uniform(16.0, 28.0)
+                if self.life.personality == "witty":
+                    pool = ["smug", "skeptical", "cool", "mischief", "speechless", "wink", "thinking", "sweat"]
+                elif self.life.personality == "energetic":
+                    pool = ["happy", "laugh", "starry", "party", "music", "idea", "fire", "wink", "love"]
+                else:
+                    pool = ["happy", "curious", "music", "shy", "wink", "love", "thinking", "idea", "kiss"]
+                self.set_mood(random.choice(pool), random.uniform(2.6, 4.2))
 
         self.blink_timer -= dt
         if self.blink_timer <= 0:

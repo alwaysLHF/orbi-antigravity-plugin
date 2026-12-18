@@ -27,6 +27,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
 
 from autostart import SingleInstanceLock, is_windows_startup_enabled, set_windows_startup
+from expressions import EMOTION_ORDER
 from hats import HAT_ORDER, HATS, build_hat_icon, hat_top_clearance
 from i18n import SUPPORTED_LANG_MODES, resolve_language, tr
 from persona import PERSONALITY_ORDER
@@ -890,6 +891,30 @@ class OrbitCompanionWindow(QWidget):
         choices = [k for k in HAT_ORDER if k != "none" and k != self.hat_key]
         if choices:
             self._select_hat(random.choice(choices))
+
+    def _select_mood(self, key: str) -> None:
+        if key not in EMOTION_ORDER:
+            key = "idle"
+        self.pet.set_mood_preview(key, lock=self.pet.mood_locked)
+        self.pet.pulse_wave(max_radius=74.0, duration=0.42)
+        self.pet.sx, self.pet.sy = 1.05, 0.96
+        mname = tr(self.pet.lang, f"mood_{key}")
+        self.pet.show_bubble(tr(self.pet.lang, "mood_switched", name=mname), 2.0)
+
+    def _select_random_mood(self) -> None:
+        choices = [k for k in EMOTION_ORDER if k != self.pet.mood]
+        if choices:
+            self._select_mood(random.choice(choices))
+
+    def _toggle_mood_lock(self) -> None:
+        self.pet.mood_locked = not self.pet.mood_locked
+        if not self.pet.mood_locked and self.pet.mood != "idle":
+            self.pet.mood_timer = 4.0
+
+    def _reset_mood_auto(self) -> None:
+        self.pet.mood_locked = False
+        self.pet.set_mood("idle", 0.5, force=True)
+        self.pet.show_bubble(tr(self.pet.lang, "mood_auto_toast"), 2.0)
 
     def _toggle_weather(self, checked: bool) -> None:
         self.pet.weather.enabled = checked

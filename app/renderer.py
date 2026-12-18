@@ -19,6 +19,12 @@ from PySide6.QtGui import (
     QRadialGradient,
 )
 
+from expressions import (
+    draw_expression,
+    draw_hollow_capsule_eye,
+    draw_oled_stroke,
+    emotion_colors,
+)
 from hats import draw_hat_back, draw_hat_front, draw_hat_shadow, hat_top_clearance
 from i18n import tr
 from physics import PetPhysics
@@ -59,11 +65,7 @@ class OrbitRenderer:
             return "#E0F7FF", "#06B6D4"
         if pet.active_reminder == "stand":
             return "#DCFCE7", "#10B981"
-        if pet.mood == "annoyed":
-            return "#FFE4E6", "#FB7185"
-        if pet.mood == "shy":
-            return "#FCE7F3", "#F472B6"
-        return finish.oled_core, finish.oled_glow
+        return emotion_colors(pet.mood)
 
     def render(
         self,
@@ -397,27 +399,9 @@ class OrbitRenderer:
         glow_color: str | None = None,
         core_color: str | None = None,
     ) -> None:
-        g_hex = glow_color or finish.oled_glow
-        c_hex = core_color or finish.oled_core
-
-        bloom_pen = QPen(_c(g_hex, 72), width * 2.35)
-        bloom_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-        bloom_pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
-        painter.setPen(bloom_pen)
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.drawPath(path)
-
-        mid_pen = QPen(_c(g_hex, 155), width * 1.45)
-        mid_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-        mid_pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
-        painter.setPen(mid_pen)
-        painter.drawPath(path)
-
-        core_pen = QPen(_c(c_hex, 255), width)
-        core_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-        core_pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
-        painter.setPen(core_pen)
-        painter.drawPath(path)
+        g_hex = glow_color or "#CBD5E1"
+        c_hex = core_color or "#F3F5F9"
+        draw_oled_stroke(painter, path, width, c_hex, g_hex)
 
     def _draw_oled_pill_eye(
         self,
@@ -426,22 +410,13 @@ class OrbitRenderer:
         y: float,
         w: float,
         h: float,
-        finish: ShellFinish,
+        finish: ShellFinish,  # noqa: ARG002
+        core_color: str = "#F3F5F9",
+        glow_color: str = "#CBD5E1",
+        stroke: float | None = None,
     ) -> None:
-        bloom = QRadialGradient(QPointF(x, y), max(w, h) * 1.35)
-        bloom.setColorAt(0.0, _c(finish.oled_glow, 130))
-        bloom.setColorAt(0.55, _c(finish.oled_glow, 48))
-        bloom.setColorAt(1.0, _c(finish.oled_glow, 0))
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QBrush(bloom))
-        painter.drawEllipse(QPointF(x, y), w * 1.45, h * 1.35)
-
-        rect = QRectF(x - w * 0.5, y - h * 0.5, w, h)
-        rad = min(w, h) * 0.5
-        painter.setBrush(_c(finish.oled_glow, 220))
-        painter.drawRoundedRect(rect.adjusted(-0.8, -0.8, 0.8, 0.8), rad + 0.8, rad + 0.8)
-        painter.setBrush(_c(finish.oled_core, 255))
-        painter.drawRoundedRect(rect, rad, rad)
+        lw = stroke if stroke is not None else max(1.6, min(w, h) * 0.27)
+        draw_hollow_capsule_eye(painter, x, y, w, h, lw, core_color, glow_color)
 
     def _draw_oled_expression(
         self,
@@ -539,256 +514,66 @@ class OrbitRenderer:
             self._draw_oled_path(painter, chev, 1.8 * scale, finish, glow_color=glow_hex, core_color=core_hex)
             return
 
-        # Live Antigravity work-status OLED animations
-        if pet.is_agy_busy and mood not in ("grabbed", "dizzy", "happy", "wink", "starry", "cool", "shy", "annoyed"):
+        # Live Antigravity work-status OLED animations (skipped when user explicitly previews/locks a mood)
+        if pet.is_agy_busy and not pet.mood_locked and mood == "idle":
             if pet.agy_state == "warning":
-                for side in (-1, 1):
-                    ex = cx + side * eye_sep
-                    ring = QPainterPath()
-                    ring.addEllipse(QPointF(ex, eye_y), 5.0 * scale, 5.6 * scale)
-                    self._draw_oled_path(painter, ring, 2.3 * scale, finish, glow_color=glow_hex, core_color=core_hex)
+                draw_expression(
+                    painter,
+                    cx,
+                    cy,
+                    "surprised",
+                    scale,
+                    blink_close=0.0,
+                    phase=pet.breath_phase,
+                    dot_phase=pet.agy_dot_phase,
+                    core_override="#FEF3C7",
+                    glow_override="#F59E0B",
+                )
                 return
 
             if pet.agy_state == "thinking":
-                gaze_x = math.sin(pet.agy_dot_phase * 0.45) * 2.2 * scale
-                for side in (-1, 1):
-                    ex = cx + side * eye_sep + gaze_x
-                    self._draw_oled_pill_eye(painter, ex, eye_y - 2.0 * scale, 6.2 * scale, 9.2 * scale, finish)
-                for idx in (-1, 0, 1):
-                    dx = cx + idx * 6.8 * scale
-                    wave = 0.5 + 0.5 * math.sin(pet.agy_dot_phase * 1.4 - idx * 0.85)
-                    dy = eye_y + 11.8 * scale - wave * 2.2 * scale
-                    dr = (1.5 + 0.85 * wave) * scale
-                    painter.setPen(Qt.PenStyle.NoPen)
-                    painter.setBrush(_c(glow_hex, int(110 + 115 * wave)))
-                    painter.drawEllipse(QPointF(dx, dy), dr * 1.7, dr * 1.7)
-                    painter.setBrush(_c(core_hex, int(160 + 95 * wave)))
-                    painter.drawEllipse(QPointF(dx, dy), dr, dr)
+                draw_expression(
+                    painter,
+                    cx,
+                    cy,
+                    "thinking",
+                    scale,
+                    blink_close=blink_close,
+                    phase=pet.breath_phase,
+                    dot_phase=pet.agy_dot_phase,
+                    core_override="#E0F2FE",
+                    glow_override="#7DD3FC",
+                )
                 return
 
             if pet.agy_state in ("coding", "reading", "running", "searching", "working"):
-                scan_x = math.sin(pet.agy_dot_phase * 0.85) * 3.0 * scale
-                for side in (-1, 1):
-                    ex = cx + side * eye_sep + scan_x
-                    rect = QRectF(ex - 3.6 * scale, eye_y - 4.2 * scale, 7.2 * scale, 8.6 * scale)
-                    painter.setPen(Qt.PenStyle.NoPen)
-                    painter.setBrush(_c(glow_hex, 120))
-                    painter.drawRoundedRect(rect.adjusted(-1.6, -1.6, 1.6, 1.6), 3.6 * scale, 3.6 * scale)
-                    painter.setBrush(_c(core_hex, 255))
-                    painter.drawRoundedRect(rect, 2.4 * scale, 2.4 * scale)
-
-                bar_y = eye_y + 12.0 * scale
-                for idx in (-1, 0, 1):
-                    bx = cx + idx * 5.8 * scale
-                    bh = (2.8 + 4.4 * (0.5 + 0.5 * math.sin(pet.agy_dot_phase * 1.9 + idx * 1.1))) * scale
-                    brect = QRectF(bx - 1.2 * scale, bar_y - bh * 0.5, 2.4 * scale, bh)
-                    painter.setBrush(_c(glow_hex, 175))
-                    painter.drawRoundedRect(brect, 1.2 * scale, 1.2 * scale)
+                draw_expression(
+                    painter,
+                    cx,
+                    cy,
+                    "focus",
+                    scale,
+                    blink_close=blink_close,
+                    phase=pet.breath_phase,
+                    dot_phase=pet.agy_dot_phase,
+                    core_override="#BAE6FD",
+                    glow_override="#38BDF8",
+                )
                 return
 
-        if mood == "happy":
-            for side in (-1, 1):
-                ex = cx + side * eye_sep
-                arc = QPainterPath()
-                arc.moveTo(ex - 5.4 * scale, eye_y + 1.6 * scale)
-                arc.quadTo(ex, eye_y - 6.2 * scale, ex + 5.4 * scale, eye_y + 1.6 * scale)
-                self._draw_oled_path(painter, arc, 2.7 * scale, finish)
-
-                bx = cx + side * 18.8 * scale
-                by = eye_y + 7.2 * scale
-                blush = QRadialGradient(QPointF(bx, by), 4.6 * scale)
-                blush.setColorAt(0.0, _c(finish.cheek_glow, 145))
-                blush.setColorAt(1.0, _c(finish.cheek_glow, 0))
-                painter.setPen(Qt.PenStyle.NoPen)
-                painter.setBrush(QBrush(blush))
-                painter.drawEllipse(QPointF(bx, by), 4.6 * scale, 3.0 * scale)
-
-            smile = QPainterPath()
-            smile.moveTo(cx - 4.2 * scale, eye_y + 9.2 * scale)
-            smile.quadTo(cx, eye_y + 13.0 * scale, cx + 4.2 * scale, eye_y + 9.2 * scale)
-            self._draw_oled_path(painter, smile, 1.8 * scale, finish)
-
-        elif mood == "shy":
-            # Bashful gently curved eyes + bright pulsing rosy cheeks
-            for side in (-1, 1):
-                ex = cx + side * eye_sep
-                arc = QPainterPath()
-                arc.moveTo(ex - 4.8 * scale, eye_y + 1.2 * scale)
-                arc.quadTo(ex, eye_y - 4.6 * scale, ex + 4.8 * scale, eye_y + 1.2 * scale)
-                self._draw_oled_path(painter, arc, 2.4 * scale, finish, glow_color=glow_hex, core_color=core_hex)
-
-                # Prominent pulsing pink cheek glow
-                pulse_c = 0.8 + 0.2 * math.sin(pet.agy_dot_phase * 1.6)
-                bx = cx + side * 17.5 * scale
-                by = eye_y + 7.2 * scale
-                blush = QRadialGradient(QPointF(bx, by), 6.5 * scale)
-                blush.setColorAt(0.0, _c("#FF6BA9", int(215 * pulse_c)))
-                blush.setColorAt(1.0, _c("#FF6BA9", 0))
-                painter.setPen(Qt.PenStyle.NoPen)
-                painter.setBrush(QBrush(blush))
-                painter.drawEllipse(QPointF(bx, by), 6.5 * scale, 4.2 * scale)
-
-            # Tiny shy wavy mouth
-            wavy = QPainterPath()
-            wavy.moveTo(cx - 3.6 * scale, eye_y + 9.2 * scale)
-            wavy.quadTo(cx, eye_y + 11.4 * scale, cx + 3.6 * scale, eye_y + 9.2 * scale)
-            self._draw_oled_path(painter, wavy, 1.6 * scale, finish, glow_color=glow_hex, core_color=core_hex)
-
-        elif mood == "annoyed":
-            # Cute pouty slanted brows (╲ ╱) over sharp glowing eyes
-            for side in (-1, 1):
-                ex = cx + side * eye_sep
-                # Slanted brow
-                brow = QPainterPath()
-                if side == -1:
-                    brow.moveTo(ex - 5.4 * scale, eye_y - 6.6 * scale)
-                    brow.lineTo(ex + 4.6 * scale, eye_y - 2.6 * scale)
-                else:
-                    brow.moveTo(ex + 5.4 * scale, eye_y - 6.6 * scale)
-                    brow.lineTo(ex - 4.6 * scale, eye_y - 2.6 * scale)
-                self._draw_oled_path(painter, brow, 2.1 * scale, finish, glow_color=glow_hex, core_color=core_hex)
-
-                # Focused glowing dot-pill eye below brow
-                rect = QRectF(ex - 2.8 * scale, eye_y - 1.2 * scale, 5.6 * scale, 6.2 * scale)
-                painter.setPen(Qt.PenStyle.NoPen)
-                painter.setBrush(_c(glow_hex, 130))
-                painter.drawRoundedRect(rect.adjusted(-1.2, -1.2, 1.2, 1.2), 3.4 * scale, 3.4 * scale)
-                painter.setBrush(_c(core_hex, 255))
-                painter.drawRoundedRect(rect, 2.6 * scale, 2.6 * scale)
-
-            # Cute grumpy inverted arc mouth
-            pout = QPainterPath()
-            pout.moveTo(cx - 3.8 * scale, eye_y + 11.6 * scale)
-            pout.quadTo(cx, eye_y + 8.6 * scale, cx + 3.8 * scale, eye_y + 11.6 * scale)
-            self._draw_oled_path(painter, pout, 1.7 * scale, finish, glow_color=glow_hex, core_color=core_hex)
-
-        elif mood == "curious":
-            # Asymmetric inquisitive eyes (one tall attentive pill, one playful smaller pill)
-            self._draw_oled_pill_eye(painter, cx - eye_sep, eye_y - 1.0 * scale, 6.6 * scale, 13.0 * scale, finish)
-            self._draw_oled_pill_eye(painter, cx + eye_sep, eye_y + 0.8 * scale, 6.0 * scale, 8.2 * scale, finish)
-
-        elif mood == "wink":
-            lx = cx - eye_sep
-            arc = QPainterPath()
-            arc.moveTo(lx - 5.2 * scale, eye_y + 1.5 * scale)
-            arc.quadTo(lx, eye_y - 5.8 * scale, lx + 5.2 * scale, eye_y + 1.5 * scale)
-            self._draw_oled_path(painter, arc, 2.7 * scale, finish)
-            self._draw_oled_pill_eye(painter, cx + eye_sep, eye_y, 6.2 * scale, 11.2 * scale, finish)
-
-            smile = QPainterPath()
-            smile.moveTo(cx - 3.6 * scale, eye_y + 9.4 * scale)
-            smile.quadTo(cx + 0.5 * scale, eye_y + 12.6 * scale, cx + 4.0 * scale, eye_y + 8.8 * scale)
-            self._draw_oled_path(painter, smile, 1.8 * scale, finish)
-
-        elif mood == "starry":
-            for side in (-1, 1):
-                ex = cx + side * eye_sep
-                r_out = 6.8 * scale
-                r_in = 2.0 * scale
-                star = QPainterPath()
-                star.moveTo(ex, eye_y - r_out)
-                star.lineTo(ex + r_in, eye_y - r_in)
-                star.lineTo(ex + r_out, eye_y)
-                star.lineTo(ex + r_in, eye_y + r_in)
-                star.lineTo(ex, eye_y + r_out)
-                star.lineTo(ex - r_in, eye_y + r_in)
-                star.lineTo(ex - r_out, eye_y)
-                star.lineTo(ex - r_in, eye_y - r_in)
-                star.closeSubpath()
-
-                bloom = QRadialGradient(QPointF(ex, eye_y), r_out * 1.6)
-                bloom.setColorAt(0.0, _c(finish.oled_glow, 145))
-                bloom.setColorAt(1.0, _c(finish.oled_glow, 0))
-                painter.setPen(Qt.PenStyle.NoPen)
-                painter.setBrush(QBrush(bloom))
-                painter.drawEllipse(QPointF(ex, eye_y), r_out * 1.6, r_out * 1.6)
-                painter.setBrush(_c(finish.oled_core, 255))
-                painter.drawPath(star)
-
-        elif mood == "cool":
-            bridge = QPainterPath()
-            bridge.moveTo(cx - 3.6 * scale, eye_y - 1.2 * scale)
-            bridge.lineTo(cx + 3.6 * scale, eye_y - 1.2 * scale)
-            self._draw_oled_path(painter, bridge, 2.2 * scale, finish)
-
-            for side in (-1, 1):
-                ex = cx + side * (eye_sep - 0.5 * scale)
-                lens = QRectF(ex - 8.2 * scale, eye_y - 4.8 * scale, 16.4 * scale, 9.8 * scale)
-                painter.setPen(QPen(_c(finish.oled_glow, 185), 1.8 * scale))
-                painter.setBrush(_c(finish.oled_accent, 75))
-                painter.drawRoundedRect(lens, 3.2 * scale, 3.2 * scale)
-
-                glint_off = ((pet.glint_phase % 1.4) - 0.7) * 14.0 * scale
-                glint = QPainterPath()
-                glint.moveTo(ex - 2.5 * scale + glint_off, eye_y - 3.4 * scale)
-                glint.lineTo(ex - 6.0 * scale + glint_off, eye_y + 3.4 * scale)
-                painter.save()
-                lclip = QPainterPath()
-                lclip.addRoundedRect(lens, 3.2 * scale, 3.2 * scale)
-                painter.setClipPath(lclip, Qt.ClipOperation.IntersectClip)
-                painter.setPen(QPen(_c(finish.oled_core, 220), 2.1 * scale))
-                painter.drawPath(glint)
-                painter.restore()
-
-            smirk = QPainterPath()
-            smirk.moveTo(cx - 3.2 * scale, eye_y + 10.0 * scale)
-            smirk.quadTo(cx + 1.5 * scale, eye_y + 11.4 * scale, cx + 4.8 * scale, eye_y + 8.6 * scale)
-            self._draw_oled_path(painter, smirk, 1.7 * scale, finish)
-
-        elif mood == "grabbed":
-            for side in (-1, 1):
-                ex = cx + side * eye_sep
-                ring = QPainterPath()
-                ring.addEllipse(QPointF(ex, eye_y), 5.2 * scale, 6.0 * scale)
-                self._draw_oled_path(painter, ring, 2.3 * scale, finish)
-
-        elif mood == "dizzy":
-            for side in (-1, 1):
-                ex = cx + side * eye_sep
-                spiral = QPainterPath()
-                steps = 22
-                for i in range(steps):
-                    t = i / (steps - 1)
-                    ang = t * math.tau * 1.55 + pet.dizzy_phase * side
-                    sr = t * 5.6 * scale
-                    px = ex + math.cos(ang) * sr
-                    py = eye_y + math.sin(ang) * sr
-                    if i == 0:
-                        spiral.moveTo(px, py)
-                    else:
-                        spiral.lineTo(px, py)
-                self._draw_oled_path(painter, spiral, 1.9 * scale, finish)
-
-        elif mood == "sleepy":
-            for side in (-1, 1):
-                ex = cx + side * eye_sep
-                arc = QPainterPath()
-                arc.moveTo(ex - 5.0 * scale, eye_y)
-                arc.quadTo(ex, eye_y + 3.8 * scale, ex + 5.0 * scale, eye_y)
-                self._draw_oled_path(painter, arc, 2.2 * scale, finish)
-
-            z_off = math.sin(pet.breath_phase) * 2.0 * scale
-            zx = cx + 16.0 * scale
-            zy = eye_y - 12.0 * scale + z_off
-            zpath = QPainterPath()
-            zpath.moveTo(zx - 2.6 * scale, zy - 2.6 * scale)
-            zpath.lineTo(zx + 2.6 * scale, zy - 2.6 * scale)
-            zpath.lineTo(zx - 2.6 * scale, zy + 2.6 * scale)
-            zpath.lineTo(zx + 2.6 * scale, zy + 2.6 * scale)
-            self._draw_oled_path(painter, zpath, 1.3 * scale, finish)
-
-        else:
-            for side in (-1, 1):
-                ex = cx + side * eye_sep
-                if blink_close > 0.78:
-                    lid = QPainterPath()
-                    lid.moveTo(ex - 4.6 * scale, eye_y + 0.5 * scale)
-                    lid.lineTo(ex + 4.6 * scale, eye_y + 0.5 * scale)
-                    self._draw_oled_path(painter, lid, 2.2 * scale, finish)
-                else:
-                    h = max(2.4, 12.2 * (1.0 - blink_close * 0.86)) * scale
-                    w = 6.4 * scale
-                    self._draw_oled_pill_eye(painter, ex, eye_y, w, h, finish)
+        # Unified 30-emotion minimalist hollow-line OLED expression renderer!
+        draw_expression(
+            painter,
+            cx,
+            cy,
+            mood,
+            scale,
+            blink_close=blink_close,
+            phase=pet.breath_phase,
+            dot_phase=pet.agy_dot_phase,
+            dizzy_phase=pet.dizzy_phase,
+            glint_phase=pet.glint_phase,
+        )
 
     def _draw_toast(
         self,

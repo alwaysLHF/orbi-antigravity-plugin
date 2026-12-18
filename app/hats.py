@@ -2961,9 +2961,10 @@ def build_hat_icon(hat_key: str, size: int = 22) -> QIcon:
         painter.drawEllipse(QPointF(c, c), r, r)
         painter.setBrush(_c("#0B101A"))
         painter.drawEllipse(QPointF(c, c), r * 0.72, r * 0.72)
-        painter.setBrush(_c("#38BDF8"))
-        painter.drawRoundedRect(QRectF(c - r * 0.36, c - r * 0.22, r * 0.22, r * 0.44), r * 0.1, r * 0.1)
-        painter.drawRoundedRect(QRectF(c + r * 0.14, c - r * 0.22, r * 0.22, r * 0.44), r * 0.1, r * 0.1)
+        painter.setPen(QPen(_c("#F3F5F9"), max(1.1, r * 0.13)))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawRoundedRect(QRectF(c - r * 0.40, c - r * 0.25, r * 0.25, r * 0.48), r * 0.12, r * 0.12)
+        painter.drawRoundedRect(QRectF(c + r * 0.15, c - r * 0.25, r * 0.25, r * 0.48), r * 0.12, r * 0.12)
     else:
         back_fn, _, front_fn = _HAT_LAYERS[hat_key]
         s = px_size / 128.0

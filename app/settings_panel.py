@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from expressions import EMOTION_ORDER, build_expression_icon
 from hats import HAT_ORDER, build_hat_icon
 from i18n import SUPPORTED_LANG_MODES, tr
 from persona import PERSONALITY_ORDER
@@ -453,6 +454,7 @@ class OrbitSettingsPanel(QWidget):
         self._chatter_chips: dict[int, QPushButton] = {}
         self._finish_chips: dict[str, QPushButton] = {}
         self._hat_chips: dict[str, QPushButton] = {}
+        self._mood_chips: dict[str, QPushButton] = {}
         self._weather_chips: dict[str, QPushButton] = {}
         self._personality_chips: dict[str, QPushButton] = {}
         self._scale_chips: dict[float, QPushButton] = {}
@@ -493,7 +495,7 @@ class OrbitSettingsPanel(QWidget):
         hdr.addWidget(close_btn, 0, Qt.AlignmentFlag.AlignTop)
         root.addLayout(hdr)
 
-        # Segmented 2-tab bar
+        # Segmented 3-tab bar
         tab_row = QHBoxLayout()
         tab_row.setSpacing(6)
         self.tab_life_btn = QPushButton("")
@@ -505,8 +507,15 @@ class OrbitSettingsPanel(QWidget):
         self.tab_topics_btn.setObjectName("TabBtn")
         self.tab_topics_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.tab_topics_btn.clicked.connect(lambda: self.switch_tab(1))
+
+        self.tab_mood_btn = QPushButton("")
+        self.tab_mood_btn.setObjectName("TabBtn")
+        self.tab_mood_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.tab_mood_btn.clicked.connect(lambda: self.switch_tab(2))
+
         tab_row.addWidget(self.tab_life_btn, 1)
         tab_row.addWidget(self.tab_topics_btn, 1)
+        tab_row.addWidget(self.tab_mood_btn, 1)
         root.addLayout(tab_row)
 
         root.addWidget(self._divider())
@@ -515,6 +524,7 @@ class OrbitSettingsPanel(QWidget):
         self.stack = QStackedWidget()
         self.stack.addWidget(self._build_life_page())
         self.stack.addWidget(self._build_topics_look_page())
+        self.stack.addWidget(self._build_mood_page())
         root.addWidget(self.stack)
 
         self.switch_tab(0)
@@ -817,8 +827,55 @@ class OrbitSettingsPanel(QWidget):
         lay.addStretch(1)
         return page
 
+    def _build_mood_page(self) -> QWidget:
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(0, 2, 0, 0)
+        lay.setSpacing(8)
+
+        # Header with Lock / Random / Auto actions
+        m_hdr = QHBoxLayout()
+        m_hdr.setSpacing(5)
+        self.mood_sec_label = QLabel("")
+        self.mood_sec_label.setObjectName("Section")
+        m_hdr.addWidget(self.mood_sec_label)
+        m_hdr.addStretch(1)
+
+        self.mood_lock_btn = self._make_toggle("", self._on_toggle_mood_lock)
+        m_hdr.addWidget(self.mood_lock_btn)
+
+        self.mood_random_btn = QPushButton("")
+        self.mood_random_btn.setObjectName("ActionBtn")
+        self.mood_random_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.mood_random_btn.clicked.connect(self._on_random_mood)
+        m_hdr.addWidget(self.mood_random_btn)
+
+        self.mood_auto_btn = QPushButton("")
+        self.mood_auto_btn.setObjectName("ActionBtn")
+        self.mood_auto_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.mood_auto_btn.clicked.connect(self._on_reset_mood_auto)
+        m_hdr.addWidget(self.mood_auto_btn)
+        lay.addLayout(m_hdr)
+
+        # 3-column x 10-row gallery of all 30 hollow-line OLED expressions!
+        grid = QGridLayout()
+        grid.setSpacing(5)
+        for idx, mkey in enumerate(EMOTION_ORDER):
+            btn = QPushButton("")
+            btn.setObjectName("HatChip")
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.setIcon(build_expression_icon(mkey, 18))
+            btn.setIconSize(QSize(18, 18))
+            btn.clicked.connect(lambda checked=False, k=mkey: self._on_set_mood(k))
+            self._mood_chips[mkey] = btn
+            grid.addWidget(btn, idx // 3, idx % 3)
+        lay.addLayout(grid)
+
+        lay.addStretch(1)
+        return page
+
     def switch_tab(self, idx: int) -> None:
-        self._active_tab = 1 if idx == 1 else 0
+        self._active_tab = idx if idx in (0, 1, 2) else 0
         self.stack.setCurrentIndex(self._active_tab)
         for i in range(self.stack.count()):
             w = self.stack.widget(i)
@@ -826,6 +883,7 @@ class OrbitSettingsPanel(QWidget):
             w.setSizePolicy(QSizePolicy.Policy.Expanding, pol)
         self._set_active(self.tab_life_btn, self._active_tab == 0)
         self._set_active(self.tab_topics_btn, self._active_tab == 1)
+        self._set_active(self.tab_mood_btn, self._active_tab == 2)
         self.stack.updateGeometry()
         self.adjustSize()
 
@@ -897,6 +955,7 @@ class OrbitSettingsPanel(QWidget):
         self.title_label.setText(tr(lang, "panel_title"))
         self.tab_life_btn.setText(tr(lang, "tab_life"))
         self.tab_topics_btn.setText(tr(lang, "tab_topics"))
+        self.tab_mood_btn.setText(tr(lang, "tab_mood"))
 
         self.water_sec_label.setText(tr(lang, "sec_water"))
         self.stand_sec_label.setText(tr(lang, "sec_stand"))
@@ -905,6 +964,7 @@ class OrbitSettingsPanel(QWidget):
         self.topics_sec_label.setText(tr(lang, "sec_topics"))
         self.finish_sec_label.setText(tr(lang, "sec_finish"))
         self.hat_sec_label.setText(tr(lang, "sec_hat"))
+        self.mood_sec_label.setText(tr(lang, "sec_mood"))
         self.size_sec_label.setText(tr(lang, "sec_size"))
         self.lang_sec_label.setText(tr(lang, "sec_lang"))
 
@@ -985,6 +1045,14 @@ class OrbitSettingsPanel(QWidget):
             btn.setText(tr(lang, f"hat_{hkey}"))
             self._set_active(btn, self.host.hat_key == hkey)
         self.hat_random_btn.setText(f"✦ {tr(lang, 'hat_random')}")
+
+        for mkey, btn in self._mood_chips.items():
+            btn.setText(tr(lang, f"mood_{mkey}"))
+            self._set_active(btn, pet.mood == mkey)
+        self.mood_lock_btn.setText(tr(lang, "mood_lock"))
+        self._set_active(self.mood_lock_btn, pet.mood_locked)
+        self.mood_random_btn.setText(f"✦ {tr(lang, 'mood_random')}")
+        self.mood_auto_btn.setText(f"↻ {tr(lang, 'mood_auto')}")
 
         size_keys = {0.8: "size_s", 1.0: "size_m", 1.25: "size_l"}
         for scl, btn in self._scale_chips.items():
@@ -1226,6 +1294,22 @@ class OrbitSettingsPanel(QWidget):
 
     def _on_random_hat(self) -> None:
         self.host._select_random_hat()
+        self.sync_from_host()
+
+    def _on_set_mood(self, key: str) -> None:
+        self.host._select_mood(key)
+        self.sync_from_host()
+
+    def _on_random_mood(self) -> None:
+        self.host._select_random_mood()
+        self.sync_from_host()
+
+    def _on_toggle_mood_lock(self) -> None:
+        self.host._toggle_mood_lock()
+        self.sync_from_host()
+
+    def _on_reset_mood_auto(self) -> None:
+        self.host._reset_mood_auto()
         self.sync_from_host()
 
     def _on_set_scale(self, scl: float) -> None:

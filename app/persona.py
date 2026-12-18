@@ -581,14 +581,14 @@ class LifeEngine:
 
         if recent_count >= 3:
             self._recent_pets.clear()
-            return "shy", self.pick_line("shy", lang)
+            return random.choice(["shy", "love", "kiss"]), self.pick_line("shy", lang)
 
         mood_pool = (
-            ["happy", "wink", "starry"]
+            ["happy", "laugh", "starry", "party", "love", "music"]
             if self.personality == "energetic"
-            else ["happy", "wink", "cool"]
+            else ["smug", "wink", "cool", "mischief", "happy"]
             if self.personality == "witty"
-            else ["happy", "wink", "shy"]
+            else ["happy", "wink", "shy", "love", "kiss", "laugh"]
         )
         return random.choice(mood_pool), self.pick_line("click", lang)
 
@@ -603,8 +603,10 @@ class LifeEngine:
         self._dirty_save_timer = 1.0
 
         if recent_slams >= 2 and self.personality != "energetic":
-            return "annoyed", self.pick_line("annoyed", lang)
-        return "dizzy", self.pick_line("annoyed", lang) if random.random() < 0.45 else self.pick_line("idle", lang)
+            return random.choice(["annoyed", "angry", "cry"]), self.pick_line("annoyed", lang)
+        return random.choice(["dizzy", "sweat", "surprised"]), (
+            self.pick_line("annoyed", lang) if random.random() < 0.45 else self.pick_line("idle", lang)
+        )
 
     def on_task_done(self, lang: str) -> tuple[str, str]:
         self.happiness = min(100.0, self.happiness + 6.0)
